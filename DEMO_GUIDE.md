@@ -14,21 +14,27 @@ Chờ đến khi trang trả về `{"ok": true, ...}`.
 
 ## 2. Chạy trên Raspberry Pi 4
 
-Trên Raspberry Pi 4, chỉ cần repo `blind-navigation`:
+Địa chỉ mặc định trong `blind-navigation` đã được cấu hình sẵn là `https://pbl6-web-app.onrender.com` trong `2_edge_device/configs/config.yaml` và `2_edge_device/main.py`, nên trên Pi 4 không cần truyền thêm `--dashboard-url`:
 
 ```bash
 cd blind-navigation/2_edge_device
 git pull origin dev_v2
-python3 main.py --dashboard-url https://pbl6-web-app.onrender.com
+python3 main.py
 ```
 
-Nếu đã bật `device_token` trong trang **Thiết bị & Người thân**, truyền thêm:
+Nếu đã bật `device_token` trong trang **Thiết bị & Người thân**, truyền thêm `--device-token`:
 
 ```bash
-python3 main.py --dashboard-url https://pbl6-web-app.onrender.com --device-token <TOKEN>
+python3 main.py --device-token <TOKEN>
 ```
 
-Nếu muốn cấu hình cố định thay vì truyền cờ dòng lệnh, sửa mục `dashboard:` trong `2_edge_device/configs/config.yaml`:
+Nếu muốn trỏ tạm sang backend chạy local hoặc server khác, truyền `--dashboard-url`:
+
+```bash
+python3 main.py --dashboard-url http://<IP_MAY_CHU>:8088
+```
+
+Cấu hình mặc định hiện tại trong `2_edge_device/configs/config.yaml`:
 
 ```yaml
 dashboard:
