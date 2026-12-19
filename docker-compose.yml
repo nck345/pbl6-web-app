@@ -1,0 +1,9 @@
+services:
+  blindnav-hub:
+    build: .
+    container_name: blindnav-hub
+    ports:
+      - "8088:8088"
+    volumes:
+      - ./backend/data:/srv/backend/data
+    restart: unless-stopped
