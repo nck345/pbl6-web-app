@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: pbl6-web-app
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: BLINDNAV_SECRET
+        generateValue: true
