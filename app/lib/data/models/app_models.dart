@@ -4,9 +4,8 @@ String def_url(){
 		final u=Uri.base;
 		if(u.host.isNotEmpty&&u.scheme.startsWith('http')&&u.port==8088) return u.origin;
 		if(u.host.isNotEmpty&&u.scheme.startsWith('http')&&u.port!=0&&!u.host.contains('localhost')&&u.host!='127.0.0.1') return u.origin;
-		return 'http://127.0.0.1:8088';
 	}
-	return 'http://10.0.2.2:8088';
+	return 'https://pbl6-web-app.onrender.com';
 }
 class UserMod{
 	final int id;
