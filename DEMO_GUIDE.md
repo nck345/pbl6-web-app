@@ -2,9 +2,9 @@
 
 Backend đang deploy trên Render tại: `https://pbl6-web-app.onrender.com`
 
-## 1. Chuẩn bị trước giờ demo (khoảng 5 phút)
+## 1. Chuẩn bị trước giờ demo
 
-Mở trình duyệt vào đường dẫn kiểm tra sức khỏe server để đánh thức Render Free nếu đang ngủ:
+Mở trình duyệt vào đường dẫn kiểm tra server khoảng 5 phút trước khi demo để đánh thức Render Free nếu đang ngủ:
 
 ```text
 https://pbl6-web-app.onrender.com/api/health
@@ -14,24 +14,36 @@ Chờ đến khi trang trả về `{"ok": true, ...}`.
 
 ## 2. Chạy trên Raspberry Pi 4
 
-Địa chỉ mặc định trong `blind-navigation` đã được cấu hình sẵn là `https://pbl6-web-app.onrender.com` trong `2_edge_device/configs/config.yaml` và `2_edge_device/main.py`, nên trên Pi 4 không cần truyền thêm `--dashboard-url`:
+Mã nguồn chạy ổn định hiện nằm trên nhánh `feat/web-app` của repo `blind-navigation`, đã sửa lỗi import và khởi tạo `AsyncFaceRecognizer` khi chưa có model nhận diện khuôn mặt. Địa chỉ mặc định đã được đặt sẵn là `https://pbl6-web-app.onrender.com` trong `2_edge_device/configs/config.yaml` và `2_edge_device/main.py`, nên không cần truyền thêm `--dashboard-url`:
 
 ```bash
-cd blind-navigation/2_edge_device
-git pull origin dev_v2
-python3 main.py
+cd blind-navigation
+git fetch origin
+git checkout feat/web-app
+git pull origin feat/web-app
+cd 2_edge_device
+uv run --active main.py
+```
+
+Nếu không dùng `uv`, thay lệnh cuối bằng `python3 main.py`. Nếu chưa có hai file model YuNet và SFace trong `modules/vision_local/models/`, chương trình sẽ bỏ qua nhận diện khuôn mặt và vẫn chạy bình thường.
+
+Khi thấy hai dòng sau là Pi 4 đã nối thành công lên Render:
+
+```text
+[EDGE PUSH] Telemetry connected: https://pbl6-web-app.onrender.com/api/edge/telemetry
+[AUDIO BRIDGE] ✅ Đã kết nối WebSocket âm thanh tới Backend: wss://pbl6-web-app.onrender.com:443/ws/edge_audio?device_id=BlindNav-Pi4-01
 ```
 
 Nếu đã bật `device_token` trong trang **Thiết bị & Người thân**, truyền thêm `--device-token`:
 
 ```bash
-python3 main.py --device-token <TOKEN>
+uv run --active main.py --device-token <TOKEN>
 ```
 
 Nếu muốn trỏ tạm sang backend chạy local hoặc server khác, truyền `--dashboard-url`:
 
 ```bash
-python3 main.py --dashboard-url http://<IP_MAY_CHU>:8088
+uv run --active main.py --dashboard-url http://<IP_MAY_CHU>:8088
 ```
 
 Cấu hình mặc định hiện tại trong `2_edge_device/configs/config.yaml`:
@@ -46,20 +58,18 @@ dashboard:
   frame_interval_s: 0.15
 ```
 
-## 3. Chạy app Flutter (Web hoặc Android)
+## 3. Chạy app Flutter trên Web hoặc Android
+
+URL mặc định trong `app/lib/data/models/app_models.dart` đã là `https://pbl6-web-app.onrender.com` và tự dùng `wss://` cho WebSocket, nên mở app lên là kết nối thẳng tới backend Render mà không cần nhập tay.
 
 - Chạy trên Web:
   ```powershell
   cd pbl6-web-app\app
   flutter run -d chrome
   ```
-- Hoặc mở trên điện thoại Android đã cài app.
-- Ở màn hình đăng nhập, mở mục **Địa chỉ Backend API** và nhập:
-  ```text
-  https://pbl6-web-app.onrender.com
-  ```
+- Hoặc mở app trên điện thoại Android. Chỉ cần chỉnh mục **Địa chỉ Backend API** ở màn hình đăng nhập nếu muốn trỏ sang server khác.
 
-Tài khoản mẫu (tự khởi tạo lại mỗi lần Render restart):
+Tài khoản mẫu tự khởi tạo lại mỗi lần Render restart:
 - Chủ thiết bị: `owner@blindnav.vn` / `123456`
 - Người thân: `caregiver@blindnav.vn` / `123456`
 - Hoặc bấm nút **Vào xem nhanh (Chế độ Demo)**.
