@@ -26,9 +26,9 @@ uv run --active main.py
 ```
 
 Hoạt động của nút GPIO 12:
-- Mặc định khi mới bật Pi: **TẮT** (chỉ phát tiếng bíp báo động khi có vật cản ở gần, nhịp bíp tăng nhanh dần khi khoảng cách siêu âm giảm dần từ 1.0m về 0m kèm cao độ tăng dần).
-- Bấm 1 lần: chuyển sang **BẬT** (phát câu `"Đã bật chế độ nhận diện"`, đọc gộp theo số lượng và hướng như `"1 ghế bên phải"`, `"2 người bên trái"`, `"vật cản ở giữa"` ngay khi đối tượng mới xuất hiện và không lặp lại cho cùng một vật thể hoặc người đang đứng trong khung hình).
-- Bấm lần nữa: chuyển về **TẮT** (phát câu `"Đã tắt chế độ nhận diện"`, ngắt ngay câu đọc nhận diện và chỉ giữ bíp báo động gần).
+- Không còn trạng thái bật/tắt. Khi không bấm nút, thiết bị im lặng phần nhận diện và chỉ phát tiếng bíp báo động khi vật cản ở gần, nhịp bíp tăng nhanh dần kèm cao độ tăng dần khi khoảng cách siêu âm giảm từ 1.0m về 0m.
+- Mỗi lần bấm nút: phát ngay `"Bắt đầu nhận diện"`, sau đó đọc các vật thể đang thấy kèm hướng và khoảng cách như `"người bên trái cách 1,5 mét"`, `"ghế bên phải cách 2 mét"`, `"vật cản ở giữa cách 0,8 mét"`. Bấm lại sẽ đọc lại toàn bộ mà không cần chờ vật mới. Nếu không thấy vật cản nào thì đọc `"không thấy vật cản"`.
+- Hỗ trợ cả nút nối GND (active-LOW) lẫn nối 3.3V có trở kéo xuống (active-HIGH), tự fallback `gpiozero` nếu thiếu `RPi.GPIO` và tự fallback `espeak-ng` nếu engine giọng chính lỗi.
 
 Thứ tự mức âm lượng hiện tại:
 - Giọng nói trực tiếp qua micro PTT (`target_rms = 0.62`, AGC thích ứng tối đa 22 lần kèm bộ lọc ồn và limiter chống rè) lớn hơn TTS (`0.34`) và lớn hơn tiếng bíp cảnh báo.
