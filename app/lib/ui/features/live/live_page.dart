@@ -12,11 +12,23 @@ class LivePage extends StatefulWidget{
 }
 class _LivePageState extends State<LivePage>{
 	final _ttsCtl=TextEditingController();
+	final _ttsFocus=FocusNode();
 	final _kbFocus=FocusNode();
 	bool _spaceDown=false;
 	@override
+	void initState(){
+		super.initState();
+		_ttsFocus.addListener((){
+			if(_ttsFocus.hasFocus&&_spaceDown){
+				_spaceDown=false;
+				widget.ctrl.ptt.stopTalk();
+			}
+		});
+	}
+	@override
 	void dispose(){
 		_ttsCtl.dispose();
+		_ttsFocus.dispose();
 		_kbFocus.dispose();
 		super.dispose();
 	}
@@ -59,8 +71,9 @@ class _LivePageState extends State<LivePage>{
 		return Focus(
 			focusNode:_kbFocus,
 			onKeyEvent:(_,ev){
-				final primary=FocusManager.instance.primaryFocus?.context?.widget;
-				if(primary is EditableText) return KeyEventResult.ignored;
+				if(_ttsFocus.hasFocus) return KeyEventResult.ignored;
+				final fc=FocusManager.instance.primaryFocus?.context;
+				if(fc!=null&&(fc.widget is EditableText||fc.findAncestorWidgetOfExactType<EditableText>()!=null||fc.findAncestorWidgetOfExactType<TextField>()!=null)) return KeyEventResult.ignored;
 				if(ev.logicalKey==LogicalKeyboardKey.space&&c.ptt.isReady){
 					if(ev is KeyDownEvent&&!_spaceDown){
 						_spaceDown=true;
@@ -158,7 +171,7 @@ class _LivePageState extends State<LivePage>{
 								],
 								const SizedBox(height:9),
 								Row(children:[
-									Expanded(child:TextField(controller:_ttsCtl,onSubmitted:(_)=>_sendTts(),decoration:const InputDecoration(hintText:'Nhập lời nhắc phát ra loa (VD: Dừng lại có xe máy)'))),
+									Expanded(child:TextField(controller:_ttsCtl,focusNode:_ttsFocus,onSubmitted:(_)=>_sendTts(),decoration:const InputDecoration(hintText:'Nhập lời nhắc phát ra loa (VD: Dừng lại có xe máy)'))),
 									const SizedBox(width:8),
 									GradBtn(label:'Phát TTS',onTap:_sendTts),
 								]),
