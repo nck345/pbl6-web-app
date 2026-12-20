@@ -9,7 +9,7 @@ from backend.cfg import rst_cfg
 def test_hlt_and_auth():
 	with TestClient(app) as cli:
 		r0=cli.get("/api/health")
-		assert r0.status_code==200 and r0.json()["ok"] is True
+		assert r0.status_code==200 and r0.json()["ok"] is True and r0.json()["mode"]=="edge_live"
 		r1=cli.post("/api/auth/login",json={"email":"owner@blindnav.vn","password":"123456","role":"owner"})
 		assert r1.status_code==200
 		tok=r1.json()["token"]
@@ -23,6 +23,7 @@ def test_cfg_no_bat():
 			r1=cli.get("/api/config")
 			assert r1.status_code==200
 			cfg=r1.json()
+			assert cfg["system"]["mode"]=="edge_live"
 			assert "battery" not in str(cfg).lower()
 			r2=cli.put("/api/config",json={"ultrasonic":{"emergency_distance_m":1.2},"gps":{"geofence_radius_m":300.0}})
 			assert r2.status_code==200 and r2.json()["config"]["ultrasonic"]["emergency_distance_m"]==1.2
@@ -32,21 +33,25 @@ def test_cfg_no_bat():
 			rst_cfg()
 def test_sim_alr_gal_ota():
 	with TestClient(app) as cli:
-		assert cli.post("/api/scenario",json={"scenario":"fall"}).status_code==200
-		r1=cli.get("/api/snapshot.jpg")
-		assert r1.status_code==200 and r1.content[:2]==b"\xff\xd8"
-		st=cli.get("/api/state").json()["telemetry"]
-		assert st["fall"] is True and "battery_pct" not in st["system"]
-		cli.post("/api/scenario",json={"scenario":"normal"})
-		cap=cli.post("/api/capture")
-		assert cap.status_code==200
-		snp=cli.get(cap.json()["snapshot_url"])
-		assert snp.status_code==200 and snp.content[:2]==b"\xff\xd8"
-		assert len(cli.get("/api/alerts").json()["alerts"])>=1
-		assert len(cli.get("/api/history/trips").json()["trips"])>=1
-		assert len(cli.get("/api/history/gallery").json()["groups"])>=1
-		assert cli.post("/api/ota/run").json()["ota"]["current"]=="v2.4.0"
-		assert cli.post("/api/ota/rollback").json()["ota"]["current"]=="v2.3.1"
+		try:
+			assert cli.put("/api/config",json={"system":{"mode":"simulation"}}).status_code==200
+			assert cli.post("/api/scenario",json={"scenario":"fall"}).status_code==200
+			r1=cli.get("/api/snapshot.jpg")
+			assert r1.status_code==200 and r1.content[:2]==b"\xff\xd8"
+			st=cli.get("/api/state").json()["telemetry"]
+			assert st["fall"] is True and "battery_pct" not in st["system"]
+			cli.post("/api/scenario",json={"scenario":"normal"})
+			cap=cli.post("/api/capture")
+			assert cap.status_code==200
+			snp=cli.get(cap.json()["snapshot_url"])
+			assert snp.status_code==200 and snp.content[:2]==b"\xff\xd8"
+			assert len(cli.get("/api/alerts").json()["alerts"])>=1
+			assert len(cli.get("/api/history/trips").json()["trips"])>=1
+			assert len(cli.get("/api/history/gallery").json()["groups"])>=1
+			assert cli.post("/api/ota/run").json()["ota"]["current"]=="v2.4.0"
+			assert cli.post("/api/ota/rollback").json()["ota"]["current"]=="v2.3.1"
+		finally:
+			rst_cfg()
 def test_ptt_and_tts():
 	with TestClient(app) as cli:
 		assert cli.post("/api/tts",json={"text":"Dừng lại có xe"}).status_code==200

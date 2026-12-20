@@ -87,7 +87,7 @@ class TelMod{
 	final int imgSz;
 	final List<ObsMod> obstacles;
 	const TelMod({required this.connected,required this.mode,required this.deviceName,required this.emergency,required this.geofenceBreach,required this.fall,required this.camOk,required this.camErr,required this.usOk,this.usDist,required this.usThr,required this.usStatus,required this.imuOk,this.pitch,this.roll,this.yaw,required this.gpsOk,this.lat,this.lng,required this.homeLat,required this.homeLng,required this.geofenceRad,this.heading,this.speedMps,this.homeDist,required this.sats,this.hdop,required this.trail,this.cpuTemp,required this.fps,required this.modelName,required this.imgSz,required this.obstacles});
-	factory TelMod.empty()=>const TelMod(connected:false,mode:'simulation',deviceName:'BlindNav-Pi4-01',emergency:false,geofenceBreach:false,fall:false,camOk:false,camErr:'Đang kết nối...',usOk:false,usThr:1.0,usStatus:'disconnected',imuOk:false,gpsOk:false,homeLat:16.0738,homeLng:108.1499,geofenceRad:250,sats:0,trail:[],fps:0,modelName:'yolov8n',imgSz:320,obstacles:[]);
+	factory TelMod.empty()=>const TelMod(connected:false,mode:'edge_live',deviceName:'BlindNav-Pi4-01',emergency:false,geofenceBreach:false,fall:false,camOk:false,camErr:'Đang kết nối...',usOk:false,usThr:1.0,usStatus:'disconnected',imuOk:false,gpsOk:false,homeLat:16.0738,homeLng:108.1499,geofenceRad:250,sats:0,trail:[],fps:0,modelName:'yolov8n',imgSz:320,obstacles:[]);
 	factory TelMod.fromJson(Map<String,dynamic> j){
 		final us=_map(j['ultrasonic']);
 		final imu=_map(j['imu']);
@@ -115,7 +115,7 @@ class TelMod{
 		}
 		return TelMod(
 			connected:j['connected']==true,
-			mode:'${j['mode']??'simulation'}',
+			mode:'${j['mode']??'edge_live'}',
 			deviceName:'${j['device_name']??'BlindNav-Pi4-01'}',
 			emergency:j['emergency']==true,
 			geofenceBreach:j['geofence_breach']==true,

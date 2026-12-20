@@ -3,7 +3,7 @@ import json
 import time
 from backend.db import db_one,db_run
 Def_cfg={
-	"system":{"device_name":"BlindNav-Pi4-01","log_level":"INFO","mode":"simulation","network_mode":"auto","reboot_schedule":"off","auto_reconnect":True},
+	"system":{"device_name":"BlindNav-Pi4-01","log_level":"INFO","mode":"edge_live","network_mode":"auto","reboot_schedule":"off","auto_reconnect":True},
 	"edge":{"edge_host":"192.168.1.50","edge_port":8080,"mqtt_enabled":False,"mqtt_host":"localhost","mqtt_port":1883},
 	"model":{"name":"yolov8n","backend":"ncnn","precision":"fp32","imgsz":320,"confidence_threshold":0.25,"nms_iou_threshold":0.45},
 	"camera":{"frame_width":640,"frame_height":480,"fps":30,"f_x":480.0,"f_y":480.0,"camera_height_m":1.45,"tilt_angle_deg":5.0},

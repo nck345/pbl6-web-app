@@ -87,7 +87,7 @@ async def run_tel()->None:
 	cnt=0
 	while(Run_flg["on"]):
 		cfg=Cur_cfg if Cur_cfg else load_cfg()
-		mode=cfg.get("system",{}).get("mode","simulation")
+		mode=cfg.get("system",{}).get("mode","edge_live")
 		if(mode=="edge_live"):
 			if(cnt%8==0 and not get_efm()): await pull_edg(cfg)
 			st=get_edg(cfg)
@@ -150,7 +150,7 @@ app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_
 @app.get("/api/health")
 async def health():
 	cfg=Cur_cfg if Cur_cfg else load_cfg()
-	return {"ok":True,"mode":cfg.get("system",{}).get("mode","simulation"),"clients":len(Tel_ws),"edge_audio_clients":cnt_piws(),"unread_alerts":_alr_cnt()}
+	return {"ok":True,"mode":cfg.get("system",{}).get("mode","edge_live"),"clients":len(Tel_ws),"edge_audio_clients":cnt_piws(),"unread_alerts":_alr_cnt()}
 @app.post("/api/auth/register")
 async def reg(req:Request):
 	raw=await req.json()
@@ -275,7 +275,7 @@ async def post_scn(req:Request):
 	if(scn not in ("normal","emergency","invisible","geofence","fall")): raise HTTPException(status_code=400,detail="Kịch bản không hợp lệ")
 	set_scn(scn)
 	cfg=Cur_cfg if Cur_cfg else load_cfg()
-	if(cfg.get("system",{}).get("mode","simulation")!="edge_live"):
+	if(cfg.get("system",{}).get("mode","edge_live")!="edge_live"):
 		st=step_sim(cfg)
 		Cur_st.clear()
 		Cur_st.update(st)

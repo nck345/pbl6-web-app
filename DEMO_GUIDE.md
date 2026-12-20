@@ -74,13 +74,11 @@ Tài khoản mẫu tự khởi tạo lại mỗi lần Render restart:
 - Người thân: `caregiver@blindnav.vn` / `123456`
 - Hoặc bấm nút **Vào xem nhanh (Chế độ Demo)**.
 
-## 4. Chuyển sang dữ liệu thật từ Pi 4
+## 4. Theo dõi dữ liệu thật từ Pi 4
 
-1. Đăng nhập vào app.
-2. Vào tab **Cài đặt**.
-3. Đổi **Nguồn dữ liệu** sang **Raspberry Pi 4 thật (Live)**.
-4. Bấm **Lưu tất cả cài đặt**.
-5. Quay lại **Tổng quan & Camera** để xem hình ảnh thật, khoảng cách siêu âm, nhiệt độ CPU và đàm thoại PTT / TTS.
+Hệ thống đã đặt mặc định **Nguồn dữ liệu** ở chế độ **Raspberry Pi 4 thật (Live)** (`edge_live`), nên sau khi đăng nhập chỉ cần mở **Tổng quan & Camera** để xem hình ảnh thật, khoảng cách siêu âm, nhiệt độ CPU và đàm thoại PTT / TTS.
+
+Nếu muốn test giao diện khi chưa cắm Pi 4, vào tab **Cài đặt**, đổi **Nguồn dữ liệu** sang **Mô phỏng (Simulation)** rồi bấm **Lưu tất cả cài đặt**. Nếu đang dùng cơ sở dữ liệu SQLite cũ đã lưu `simulation`, bạn cũng có thể đổi lại sang **Raspberry Pi 4 thật (Live)** hoặc bấm **Khôi phục mặc định** trong tab **Cài đặt**.
 
 ## 5. Lưu ý khi dùng Render Free
 

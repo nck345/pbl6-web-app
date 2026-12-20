@@ -35,7 +35,7 @@ class _SettingsPageState extends State<SettingsPage>{
 	bool _autoClr=true;
 	bool _hideIn=false;
 	bool _pttPre=true;
-	String _mode='simulation';
+	String _mode='edge_live';
 	String _netMode='auto';
 	String _reboot='off';
 	String _retDays='30';
@@ -75,7 +75,7 @@ class _SettingsPageState extends State<SettingsPage>{
 			final sos=Map<String,dynamic>.from((cfg['sos'] as Map?)??{});
 			final prv=Map<String,dynamic>.from((cfg['privacy'] as Map?)??{});
 			_devName.text='${sys['device_name']??'BlindNav-Pi4-01'}';
-			_mode='${sys['mode']??'simulation'}';
+			_mode='${sys['mode']??'edge_live'}';
 			_netMode='${sys['network_mode']??'auto'}';
 			_reboot='${sys['reboot_schedule']??'off'}';
 			_autoReconn=sys['auto_reconnect']!=false;
