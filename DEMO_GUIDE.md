@@ -26,8 +26,8 @@ uv run --active main.py
 ```
 
 Hoạt động của nút GPIO 12:
-- Mặc định khi mới bật Pi: **TẮT** (chỉ phát tiếng bíp báo động khi có vật cản ở gần).
-- Bấm 1 lần: chuyển sang **BẬT** (phát câu `"Đã bật nhận diện"`, bắt đầu đọc tên vật cản và hướng).
+- Mặc định khi mới bật Pi: **TẮT** (chỉ phát tiếng bíp báo động khi có vật cản ở gần, nhịp bíp tăng nhanh dần khi khoảng cách siêu âm giảm dần từ 1.0m về 0m kèm cao độ tăng dần).
+- Bấm 1 lần: chuyển sang **BẬT** (phát câu `"Đã bật nhận diện"`, đọc gộp theo số lượng và hướng như `"1 ghế bên phải"`, `"2 người bên trái"`, `"vật cản ở giữa"` ngay khi đối tượng mới xuất hiện và không lặp lại cho cùng một vật thể hoặc người đang đứng trong khung hình).
 - Bấm lần nữa: chuyển về **TẮT** (phát câu `"Đã tắt nhận diện"`, ngắt ngay câu đọc nhận diện và chỉ giữ bíp báo động gần).
 
 Thứ tự mức âm lượng hiện tại:
