@@ -28,12 +28,12 @@ uv run --active main.py
 Hoạt động của nút GPIO 12:
 - Không còn trạng thái bật/tắt. Khi không bấm nút, thiết bị im lặng phần nhận diện và chỉ phát tiếng bíp báo động khi vật cản ở gần, nhịp bíp tăng nhanh dần kèm cao độ tăng dần khi khoảng cách siêu âm giảm từ 1.0m về 0m.
 - Mỗi lần bấm nút: phát ngay `"Bắt đầu nhận diện"`, sau đó đọc các vật thể đang thấy kèm hướng và khoảng cách như `"người bên trái cách 1,5 mét"`, `"ghế bên phải cách 2 mét"`, `"vật cản ở giữa cách 0,8 mét"`. Bấm lại sẽ đọc lại toàn bộ mà không cần chờ vật mới. Nếu không thấy vật cản nào thì đọc `"không thấy vật cản"`.
-- Hỗ trợ cả nút nối GND (active-LOW) lẫn nối 3.3V có trở kéo xuống (active-HIGH), tự fallback `gpiozero` nếu thiếu `RPi.GPIO` và tự fallback `espeak-ng` nếu engine giọng chính lỗi.
+- Hỗ trợ cả nút nối GND (active-LOW) lẫn nối 3.3V có trở kéo xuống (active-HIGH) và tự fallback `gpiozero` nếu thiếu `RPi.GPIO`. Giọng nói chỉ dùng giọng nữ tiếng Việt rõ ràng (`vi-VN-HoaiMyNeural` qua `edge-tts` chạy trực tiếp trong Python hoặc Piper nếu có model offline), đã bỏ hoàn toàn giọng `espeak` lỗi và lưu cache bền vững tại `~/.cache/pbl6_tts_cache`.
 
 Thứ tự mức âm lượng hiện tại:
 - Giọng nói trực tiếp qua micro PTT (`target_rms = 0.62`, AGC thích ứng tối đa 22 lần kèm bộ lọc ồn và limiter chống rè) lớn hơn TTS (`0.34`) và lớn hơn tiếng bíp cảnh báo.
 
-Mẹo cho giọng đọc tiếng Việt rõ nhất trên Pi 4 (tùy chọn): nếu cài thêm `pip install edge-tts` và `sudo apt install -y ffmpeg`, hệ thống tự dùng giọng nữ neural `vi-VN-HoaiMyNeural` kèm cache offline và chuẩn hóa âm lượng RMS. Nếu không cài thêm, hệ thống dùng `espeak-ng` giọng nữ `vi+f3` đã chuẩn hóa âm lượng WAV.
+Mẹo cho giọng đọc tiếng Việt rõ nhất trên Pi 4: đảm bảo đã cài `edge-tts` trong môi trường Python đang chạy và `ffmpeg` (`sudo apt install -y ffmpeg`). Hệ thống gọi trực tiếp module `edge_tts` giọng nữ `vi-VN-HoaiMyNeural`, tự thử lại khi mạng chập chờn và lưu cache bền vững tại `~/.cache/pbl6_tts_cache` để phát ngay ở các lần sau. Giọng `espeak` lỗi đã được gỡ bỏ hoàn toàn.
 
 Nếu không dùng `uv`, thay lệnh cuối bằng `python3 main.py`. Nếu chưa có hai file model YuNet và SFace trong `modules/vision_local/models/`, chương trình sẽ bỏ qua nhận diện khuôn mặt và vẫn chạy bình thường.
 
