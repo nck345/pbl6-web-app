@@ -80,7 +80,7 @@ def step_sim(cfg:dict)->dict:
 		rad_m=float(gps_c.get("geofence_radius_m",250.0))
 		lim=int(gps_c.get("trail_limit",120))
 		emg_d=float(us_c.get("emergency_distance_m",1.0))
-		fall=scn=="fall"
+		fall=False
 		if(scn=="geofence"):
 			ang=t*0.15
 			off_m=rad_m+38.0+12.0*math.sin(t*0.4)
@@ -231,8 +231,7 @@ def gen_frm(st:dict,obs:list,is_emg:bool,is_fall:bool,t:float,cfg:dict)->np.ndar
 	cv2.rectangle(frm,(0,0),(w,34),hdr,-1)
 	mdl=cfg.get("model",{}).get("name","yolov8n").upper()
 	txt=f"BLINDNAV | {mdl} | FPS:{st['fps']:.1f} | US:{st['us_d']:.2f}m | CPU:{st['tmp']:.1f}C"
-	if(is_fall): txt+=" | CANH BAO TE NGA"
-	elif(is_emg): txt+=" | KHAN CAP!"
+	if(is_emg): txt+=" | KHAN CAP!"
 	cv2.putText(frm,txt,(10,22),cv2.FONT_HERSHEY_SIMPLEX,0.47,(255,255,255),1)
 	if(st["ptt_on"]):
 		cv2.rectangle(frm,(140,h-48),(500,h-14),(235,99,37),-1)

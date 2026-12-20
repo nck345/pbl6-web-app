@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS hw_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,device_i
 CREATE TABLE IF NOT EXISTS sys_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,ts_txt TEXT NOT NULL,source TEXT NOT NULL,level TEXT NOT NULL,message TEXT NOT NULL,user_id INTEGER,created_at REAL);
 CREATE TABLE IF NOT EXISTS ota_history(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,version TEXT NOT NULL,date_txt TEXT NOT NULL,notes TEXT NOT NULL,status TEXT NOT NULL,created_at REAL);
 CREATE TABLE IF NOT EXISTS configs(device_id TEXT PRIMARY KEY,payload_json TEXT NOT NULL,updated_at REAL);
+CREATE TABLE IF NOT EXISTS sos_contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,name TEXT NOT NULL,phone TEXT NOT NULL,relation TEXT DEFAULT '',created_at REAL);
 """)
 			u_cols={r["name"] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
 			if("bound_device_id" not in u_cols): cur.execute("ALTER TABLE users ADD COLUMN bound_device_id TEXT NOT NULL DEFAULT 'BlindNav-Pi4-01'")

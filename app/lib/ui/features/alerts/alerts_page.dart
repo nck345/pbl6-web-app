@@ -41,22 +41,23 @@ class _AlertsPageState extends State<AlertsPage>{
 	@override
 	Widget build(BuildContext context){
 		final p=BnvPal.of(context);
+		final padH=MediaQuery.sizeOf(context).width>=860?22.0:14.0;
 		return SingleChildScrollView(
-			padding:const EdgeInsets.fromLTRB(18,16,18,32),
+			padding:EdgeInsets.fromLTRB(padH,8,padH,34),
 			child:GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-				CardHead(title:'Cảnh báo khẩn cấp kèm ảnh AI',actions:[
-					TagPill('$_unread cảnh báo chưa xử lý',tone:_unread>0?'dng':'ok'),
+				CardHead(title:'Cảnh báo vật cản kèm ảnh AI',icon:Icons.warning_amber_rounded,iconColor:p.wrn,actions:[
+					TagPill('$_unread chưa xử lý',tone:_unread>0?'dng':'ok'),
 					SoftBtn(label:'Làm mới',icon:Icons.refresh,onTap:_load),
 					SoftBtn(label:'Đánh dấu đã xem',tone:'ok',onTap:_unread>0?_ackAll:null),
 				]),
 				if(_loading) const Padding(padding:EdgeInsets.all(24),child:Center(child:CircularProgressIndicator()))
-				else if(_items.isEmpty) Padding(padding:EdgeInsets.all(24),child:Center(child:Text('Chưa có cảnh báo nào.',style:TextStyle(color:p.mt))))
+				else if(_items.isEmpty) Padding(padding:const EdgeInsets.all(28),child:Center(child:Text('Chưa có cảnh báo nào từ Raspberry Pi 4.',style:TextStyle(color:p.dim))))
 				else LayoutBuilder(builder:(ctx,con){
 					final cols=con.maxWidth>=920?3:(con.maxWidth>=600?2:1);
 					return GridView.builder(
 						shrinkWrap:true,
 						physics:const NeverScrollableScrollPhysics(),
-						gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:cols,crossAxisSpacing:13,mainAxisSpacing:13,childAspectRatio:1.08),
+						gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:cols,crossAxisSpacing:13,mainAxisSpacing:13,childAspectRatio:1.05),
 						itemCount:_items.length,
 						itemBuilder:(_,i)=>AlertCardTile(item:_items[i],baseUrl:widget.ctrl.api.baseUrl,onAck:_items[i].acked?null:()=>_ackOne(_items[i].id)),
 					);
@@ -74,34 +75,29 @@ class AlertCardTile extends StatelessWidget{
 	Widget build(BuildContext context){
 		final p=BnvPal.of(context);
 		final isDng=item.severity=='dng';
-		final col=isDng?p.dng:p.wrn;
 		return Container(
-			decoration:BoxDecoration(color:p.srfIn,borderRadius:BorderRadius.circular(13),border:Border.all(color:item.acked?p.bd:col.withValues(alpha:0.45))),
+			decoration:BoxDecoration(color:p.srfIn,borderRadius:BorderRadius.circular(16),border:Border.all(color:item.acked?p.bd:isDng?p.dngBd:p.priBd)),
 			clipBehavior:Clip.antiAlias,
 			child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 				Expanded(child:Stack(fit:StackFit.expand,children:[
-					Container(color:const Color(0xFF050B16)),
-					if(item.snapUrl.isNotEmpty) Image.network('$baseUrl${item.snapUrl}',fit:BoxFit.cover,errorBuilder:(_,_,_)=>Center(child:Text('AI SNAPSHOT · ${item.ts}',style:monoStyle(size:10.5,color:p.mt)))),
-					Positioned(top:8,left:8,child:Container(
-						padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),
-						decoration:BoxDecoration(color:col,borderRadius:BorderRadius.circular(6)),
-						child:Text('${item.clsName} ${item.conf}${item.dist!=null?' · ${item.dist!.toStringAsFixed(2)}m':''}',style:monoStyle(size:9.8,weight:FontWeight.w700,color:Colors.white)),
-					)),
+					Container(color:const Color(0xFF0B1220)),
+					if(item.snapUrl.isNotEmpty) Image.network('$baseUrl${item.snapUrl}',fit:BoxFit.cover,errorBuilder:(_,_,_)=>Center(child:Text(item.ts,style:monoStyle(size:11,color:Colors.white54)))),
+					Positioned(top:8,right:8,child:TagPill('${item.conf}${item.dist!=null?' · ${item.dist!.toStringAsFixed(2)}m':''}',tone:isDng?'dng':'wrn')),
 				])),
 				Padding(
-					padding:const EdgeInsets.all(11),
+					padding:const EdgeInsets.all(12),
 					child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
 						Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-							Expanded(child:Text('${item.clsName}${item.dist!=null?' (${item.dist!.toStringAsFixed(2)} m)':''}',style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,color:p.tx),overflow:TextOverflow.ellipsis)),
-							TagPill(isDng?'Khẩn cấp':'Cảnh báo',tone:isDng?'dng':'wrn'),
+							Expanded(child:Text(item.clsName,style:TextStyle(fontSize:13.5,fontWeight:FontWeight.w700,color:p.txStrong),overflow:TextOverflow.ellipsis)),
+							TagPill(isDng?'Khẩn cấp':'Chú ý',tone:isDng?'dng':'wrn'),
 						]),
 						const SizedBox(height:4),
-						Text(item.message,style:TextStyle(fontSize:11.5,color:p.mt),maxLines:2,overflow:TextOverflow.ellipsis),
-						const SizedBox(height:6),
+						Text(item.message,style:TextStyle(fontSize:11.8,color:p.mt),maxLines:2,overflow:TextOverflow.ellipsis),
+						const SizedBox(height:8),
 						Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-							Text(item.ts,style:monoStyle(size:10.5,color:p.mt)),
+							Text(item.ts,style:monoStyle(size:11,color:p.dim)),
 							if(onAck!=null) SoftBtn(label:'Đã xem',tone:'ok',onTap:onAck)
-							else Text('Đã xử lý',style:TextStyle(fontSize:11,color:p.ok,fontWeight:FontWeight.w600)),
+							else Text('Đã xử lý',style:TextStyle(fontSize:11.5,color:p.pri,fontWeight:FontWeight.w700)),
 						]),
 					]),
 				),

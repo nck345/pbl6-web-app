@@ -11,7 +11,7 @@ class HubCtrl extends ChangeNotifier{
 	final ApiSvc api=ApiSvc();
 	late final PttSvc ptt=PttSvc(api);
 	bool ready=false;
-	bool isDark=true;
+	bool isDark=false;
 	UserMod? user;
 	String authNotice='';
 	String tab='live';
@@ -33,7 +33,7 @@ class HubCtrl extends ChangeNotifier{
 		api.onAuthExpired=(msg)=>_forceLogout(msg);
 		ptt.onKicked=(msg)=>_forceLogout(msg);
 		final sp=await SharedPreferences.getInstance();
-		isDark=sp.getBool('bnv_dark')??true;
+		isDark=sp.getBool('bnv_dark_v2')??false;
 		if(api.token.isNotEmpty){
 			try{
 				final r=await api.getJson('/api/auth/me');
@@ -52,7 +52,7 @@ class HubCtrl extends ChangeNotifier{
 		isDark=!isDark;
 		notifyListeners();
 		final sp=await SharedPreferences.getInstance();
-		await sp.setBool('bnv_dark',isDark);
+		await sp.setBool('bnv_dark_v2',isDark);
 	}
 	void setTab(String t){
 		if(tab==t) return;
@@ -116,15 +116,6 @@ class HubCtrl extends ChangeNotifier{
 		notifyListeners();
 		if(sync){
 			await api.putJson('/api/config',{'audio':{'speaker_volume':v}});
-		}
-	}
-	Future<void> triggerScenario(String scn) async{
-		await api.postJson('/api/scenario',{'scenario':scn});
-		final st=await api.getJson('/api/state');
-		if(st['telemetry'] is Map){
-			tel=TelMod.fromJson(Map<String,dynamic>.from(st['telemetry'] as Map));
-			unreadAlerts=((st['unread_alerts']??unreadAlerts) as num).toInt();
-			notifyListeners();
 		}
 	}
 	Future<String?> captureFrame() async{

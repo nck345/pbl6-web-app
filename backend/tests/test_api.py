@@ -92,11 +92,12 @@ def test_sim_alr_gal_ota():
 		assert len(cli.get("/api/history/hardware",headers=hdr).json()["logs"])==0
 		try:
 			assert cli.put("/api/config",json={"system":{"mode":"simulation"}},headers=hdr).status_code==200
-			assert cli.post("/api/scenario",json={"scenario":"fall"},headers=hdr).status_code==200
+			assert cli.post("/api/scenario",json={"scenario":"fall"},headers=hdr).status_code==400
+			assert cli.post("/api/scenario",json={"scenario":"emergency"},headers=hdr).status_code==200
 			r1=cli.get("/api/snapshot.jpg",headers=hdr)
 			assert r1.status_code==200 and r1.content[:2]==b"\xff\xd8"
 			st=cli.get("/api/state",headers=hdr).json()["telemetry"]
-			assert st["fall"] is True and "battery_pct" not in st["system"]
+			assert st["emergency"] is True and st["fall"] is False and "battery_pct" not in st["system"]
 			cli.post("/api/scenario",json={"scenario":"normal"},headers=hdr)
 			cap=cli.post("/api/capture",headers=hdr)
 			assert cap.status_code==200
@@ -107,6 +108,19 @@ def test_sim_alr_gal_ota():
 			assert cli.post("/api/ota/rollback",headers=hdr).json()["ota"]["current"]=="v2.3.1"
 		finally:
 			rst_cfg()
+def test_sos_contacts_crud_and_isolation():
+	with TestClient(app) as cli:
+		_t1,h1=_login(cli,"owner@blindnav.vn")
+		_t2,h2=_login(cli,"caregiver@blindnav.vn",role="caregiver")
+		add=cli.post("/api/sos-contacts",json={"name":"Con trai","phone":"0901234567","relation":"Con"},headers=h1)
+		assert add.status_code==200
+		cid=add.json()["contact"]["id"]
+		assert len(cli.get("/api/sos-contacts",headers=h1).json()["contacts"])==1
+		assert len(cli.get("/api/sos-contacts",headers=h2).json()["contacts"])==0
+		upd=cli.put(f"/api/sos-contacts/{cid}",json={"name":"Anh trai","phone":"0909888777","relation":"Anh"},headers=h1)
+		assert upd.status_code==200 and upd.json()["contact"]["name"]=="Anh trai"
+		assert cli.delete(f"/api/sos-contacts/{cid}",headers=h1).status_code==200
+		assert len(cli.get("/api/sos-contacts",headers=h1).json()["contacts"])==0
 def test_ptt_and_tts():
 	with TestClient(app) as cli:
 		tok,hdr=_login(cli)

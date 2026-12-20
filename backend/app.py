@@ -129,14 +129,8 @@ async def run_tel()->None:
 		Cur_st.update(st)
 		now=time.time()
 		emg=bool(st.get("emergency"))
-		fall=bool(st.get("fall"))
 		gf=bool(st.get("geofence_breach"))
-		if(fall and not Run_flg["fall"] and now-Run_flg["fall_ts"]>8.0):
-			add_log("IMU","ERR","Cảnh báo SOS: Phát hiện dấu hiệu té ngã (IMU)")
-			add_alr(st.get("device_id",Def_dev),"Té ngã (IMU)","99%",None,"dng","Cảnh báo SOS: IMU phát hiện nghiêng/ngã đột ngột",{"left":0.25,"top":0.25,"width":0.5,"height":0.5},cur_jpg())
-			Run_flg["fall_ts"]=now
-		Run_flg["fall"]=fall
-		if(emg and not fall and not Run_flg["emg"] and now-Run_flg["emg_ts"]>6.0):
+		if(emg and not Run_flg["emg"] and now-Run_flg["emg_ts"]>6.0):
 			d=st.get("ultrasonic",{}).get("distance_m")
 			d_txt=f"{float(d):.2f} m" if d is not None else "chưa rõ cự ly"
 			obs=st.get("obstacles",[])
@@ -321,7 +315,7 @@ async def post_scn(req:Request):
 	usr=req_usr(req)
 	raw=await req.json()
 	scn=str(raw.get("scenario","normal"))
-	if(scn not in ("normal","emergency","invisible","geofence","fall")): raise HTTPException(status_code=400,detail="Kịch bản không hợp lệ")
+	if(scn not in ("normal","emergency","invisible","geofence")): raise HTTPException(status_code=400,detail="Kịch bản không hợp lệ")
 	set_scn(scn)
 	cfg=Cur_cfg if Cur_cfg else load_cfg(usr["bound_device_id"])
 	if(cfg.get("system",{}).get("mode","edge_live")!="edge_live"):
@@ -398,6 +392,36 @@ async def list_dev(req:Request):
 	did=usr["bound_device_id"]
 	dev=_dev_pub(did)
 	return {"device":dev,"devices":[dev]}
+@app.get("/api/sos-contacts")
+async def list_sos(req:Request):
+	usr=req_usr(req)
+	return {"contacts":db_all("SELECT id,name,phone,relation FROM sos_contacts WHERE user_id=? ORDER BY id ASC",(usr["id"],))}
+@app.post("/api/sos-contacts")
+async def add_sos(req:Request):
+	usr=req_usr(req)
+	raw=await req.json()
+	name=str(raw.get("name","")).strip()
+	phone=str(raw.get("phone","")).strip()
+	rel=str(raw.get("relation","")).strip()
+	if(not name or not phone): raise HTTPException(status_code=400,detail="Vui lòng nhập họ tên và số điện thoại")
+	cid=db_run("INSERT INTO sos_contacts(user_id,name,phone,relation,created_at) VALUES(?,?,?,?,?)",(usr["id"],name,phone,rel,time.time()))
+	return {"ok":True,"contact":{"id":cid,"name":name,"phone":phone,"relation":rel}}
+@app.put("/api/sos-contacts/{cid}")
+async def upd_sos(cid:int,req:Request):
+	usr=req_usr(req)
+	raw=await req.json()
+	name=str(raw.get("name","")).strip()
+	phone=str(raw.get("phone","")).strip()
+	rel=str(raw.get("relation","")).strip()
+	if(not name or not phone): raise HTTPException(status_code=400,detail="Vui lòng nhập họ tên và số điện thoại")
+	if(not db_one("SELECT id FROM sos_contacts WHERE id=? AND user_id=?",(cid,usr["id"]))): raise HTTPException(status_code=404,detail="Không tìm thấy liên hệ")
+	db_run("UPDATE sos_contacts SET name=?,phone=?,relation=? WHERE id=? AND user_id=?",(name,phone,rel,cid,usr["id"]))
+	return {"ok":True,"contact":{"id":cid,"name":name,"phone":phone,"relation":rel}}
+@app.delete("/api/sos-contacts/{cid}")
+async def del_sos(cid:int,req:Request):
+	usr=req_usr(req)
+	db_run("DELETE FROM sos_contacts WHERE id=? AND user_id=?",(cid,usr["id"]))
+	return {"ok":True}
 @app.post("/api/devices/{dev_id}/token")
 async def rot_tok(dev_id:str,req:Request):
 	usr=req_usr(req)

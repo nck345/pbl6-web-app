@@ -12,7 +12,8 @@ Def_cfg={
 	"risk_scoring":{"w_distance":0.40,"w_class":0.30,"w_heading":0.20,"w_ttc":0.10,"ttc_critical_s":2.0},
 	"audio":{"language":"vi","rate":200,"speaker_volume":85,"emergency_cooldown_s":0.6,"tts_cooldown_s":2.0,"beep_enabled":True,"ptt_preempt":True},
 	"gps":{"home_lat":16.0738,"home_lng":108.1499,"geofence_radius_m":250.0,"geofence_label":"KTX & ĐH Bách Khoa","geofence_enabled":True,"sos_send_gps":True,"trail_limit":120},
-	"sos":{"phone_1":"0905 999 111 (Mẹ)","phone_2":"0912 888 222 (Anh trai)"},
+	"sos":{"phone_1":"","phone_2":""},
+	"device_prefs":{"notify_alerts":True,"sound_alerts":True,"track_location":True},
 	"privacy":{"retention_days":30,"alert_cooldown_s":10,"push_web":True,"notify_email_zalo":True,"auto_cleanup":True,"hide_indoor_loc":False},
 }
 Cur_cfg={}

@@ -44,14 +44,15 @@ class _LogsPageState extends State<LogsPage>{
 	Color _lvCol(String lv,BnvPal p){
 		if(lv=='ERR') return p.dng;
 		if(lv=='WARN') return p.wrn;
-		if(lv=='SYS') return p.ind;
+		if(lv=='SYS') return p.info;
 		return p.ok;
 	}
 	@override
 	Widget build(BuildContext context){
 		final p=BnvPal.of(context);
+		final padH=MediaQuery.sizeOf(context).width>=860?22.0:14.0;
 		return SingleChildScrollView(
-			padding:const EdgeInsets.fromLTRB(18,16,18,32),
+			padding:EdgeInsets.fromLTRB(padH,8,padH,34),
 			child:GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 				CardHead(title:'Nhật ký hệ thống & Phần cứng',actions:[
 					SoftBtn(label:_rec?'Đang ghi log: BẬT':'Đang ghi log: TẮT',tone:_rec?'ok':'wrn',onTap:_togRec),
