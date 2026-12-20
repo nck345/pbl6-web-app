@@ -106,7 +106,8 @@ class _OtaPageState extends State<OtaPage>{
 		]));
 		final right=GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 			const CardHead(title:'Lịch sử cập nhật'),
-			SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+			if(_hist.isEmpty) Padding(padding:const EdgeInsets.all(24),child:Center(child:Text('Chưa có lịch sử cập nhật OTA.',style:TextStyle(color:p.mt))))
+			else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
 				headingTextStyle:monoStyle(size:10.5,color:p.mt),
 				columns:const [DataColumn(label:Text('BẢN')),DataColumn(label:Text('NGÀY')),DataColumn(label:Text('GHI CHÚ')),DataColumn(label:Text('TRẠNG THÁI'))],
 				rows:_hist.map((h)=>DataRow(cells:[

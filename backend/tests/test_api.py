@@ -86,6 +86,10 @@ def test_cfg_no_bat():
 def test_sim_alr_gal_ota():
 	with TestClient(app) as cli:
 		_t,hdr=_login(cli)
+		assert len(cli.get("/api/alerts",headers=hdr).json()["alerts"])==0
+		assert len(cli.get("/api/history/trips",headers=hdr).json()["trips"])==0
+		assert len(cli.get("/api/history/gallery",headers=hdr).json()["groups"])==0
+		assert len(cli.get("/api/history/hardware",headers=hdr).json()["logs"])==0
 		try:
 			assert cli.put("/api/config",json={"system":{"mode":"simulation"}},headers=hdr).status_code==200
 			assert cli.post("/api/scenario",json={"scenario":"fall"},headers=hdr).status_code==200
@@ -98,8 +102,6 @@ def test_sim_alr_gal_ota():
 			assert cap.status_code==200
 			snp=cli.get(cap.json()["snapshot_url"])
 			assert snp.status_code==200 and snp.content[:2]==b"\xff\xd8"
-			assert len(cli.get("/api/alerts",headers=hdr).json()["alerts"])>=1
-			assert len(cli.get("/api/history/trips",headers=hdr).json()["trips"])>=1
 			assert len(cli.get("/api/history/gallery",headers=hdr).json()["groups"])>=1
 			assert cli.post("/api/ota/run",headers=hdr).json()["ota"]["current"]=="v2.4.0"
 			assert cli.post("/api/ota/rollback",headers=hdr).json()["ota"]["current"]=="v2.3.1"

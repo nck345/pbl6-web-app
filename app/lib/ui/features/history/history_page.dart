@@ -55,7 +55,8 @@ class _HistoryPageState extends State<HistoryPage>{
 				const SizedBox(height:14),
 				if(_sub=='ai') GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 					const CardHead(title:'Lịch sử cảnh báo có hình ảnh AI',actions:[TagPill('YOLO Bounding Box',tone:'inf')]),
-					LayoutBuilder(builder:(ctx,con){
+					if(_alrs.isEmpty) Padding(padding:const EdgeInsets.all(24),child:Center(child:Text('Chưa có cảnh báo nào từ Raspberry Pi 4.',style:TextStyle(color:p.mt))))
+					else LayoutBuilder(builder:(ctx,con){
 						final cols=con.maxWidth>=920?3:(con.maxWidth>=600?2:1);
 						return GridView.builder(
 							shrinkWrap:true,
@@ -68,7 +69,8 @@ class _HistoryPageState extends State<HistoryPage>{
 				]))
 				else if(_sub=='gps') GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 					const CardHead(title:'Lịch sử hành trình',actions:[TagPill('GPS Logs',tone:'ok')]),
-					SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+					if(_trips.isEmpty) Padding(padding:const EdgeInsets.all(24),child:Center(child:Text('Chưa có dữ liệu hành trình GPS.',style:TextStyle(color:p.mt))))
+					else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
 						headingTextStyle:monoStyle(size:10.5,color:p.mt),
 						columns:const [DataColumn(label:Text('KHUNG GIỜ')),DataColumn(label:Text('LỘ TRÌNH')),DataColumn(label:Text('QUÃNG ĐƯỜNG')),DataColumn(label:Text('CẢNH BÁO')),DataColumn(label:Text('TRẠNG THÁI'))],
 						rows:_trips.map((r)=>DataRow(cells:[
@@ -82,6 +84,7 @@ class _HistoryPageState extends State<HistoryPage>{
 				]))
 				else if(_sub=='gal') GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 					CardHead(title:'Kho ảnh chụp theo giờ',actions:[SoftBtn(label:'Làm mới',icon:Icons.refresh,onTap:_load)]),
+					if(_gal.isEmpty) Padding(padding:const EdgeInsets.all(24),child:Center(child:Text('Chưa có ảnh chụp nào.',style:TextStyle(color:p.mt)))),
 					for(final g in _gal)...[
 						Padding(padding:const EdgeInsets.only(bottom:8),child:Text('${g['hour']}',style:monoStyle(size:13,weight:FontWeight.w700,color:p.pri))),
 						GridView.builder(
@@ -112,7 +115,8 @@ class _HistoryPageState extends State<HistoryPage>{
 				]))
 				else GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 					const CardHead(title:'Nhật ký phần cứng',actions:[TagPill('Ổn định',tone:'ok')]),
-					SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+					if(_hw.isEmpty) Padding(padding:const EdgeInsets.all(24),child:Center(child:Text('Chưa có nhật ký phần cứng nào.',style:TextStyle(color:p.mt))))
+					else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
 						headingTextStyle:monoStyle(size:10.5,color:p.mt),
 						columns:const [DataColumn(label:Text('THỜI GIAN')),DataColumn(label:Text('LINH KIỆN')),DataColumn(label:Text('CHỈ SỐ')),DataColumn(label:Text('SỰ KIỆN'))],
 						rows:_hw.map((r)=>DataRow(cells:[

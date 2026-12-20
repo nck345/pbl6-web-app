@@ -125,17 +125,6 @@ class _LivePageState extends State<LivePage>{
 									),
 								),
 							),
-							const SizedBox(height:11),
-							Divider(height:1,color:p.bd),
-							const SizedBox(height:10),
-							Wrap(spacing:7,runSpacing:7,crossAxisAlignment:WrapCrossAlignment.center,children:[
-								Text('Kịch bản test nhanh:',style:TextStyle(fontSize:11.5,color:p.mt,fontWeight:FontWeight.w600)),
-								SoftBtn(label:'Bình thường',onTap:()=>c.triggerScenario('normal')),
-								SoftBtn(label:'Vật cản 0.62m',tone:'dng',onTap:()=>c.triggerScenario('emergency')),
-								SoftBtn(label:'Kính / Vô hình',tone:'wrn',onTap:()=>c.triggerScenario('invisible')),
-								SoftBtn(label:'Ra khỏi vùng an toàn',tone:'wrn',onTap:()=>c.triggerScenario('geofence')),
-								SoftBtn(label:'Cảnh báo té ngã (IMU)',tone:'dng',onTap:()=>c.triggerScenario('fall')),
-							]),
 						]));
 						final pttCard=ListenableBuilder(listenable:c.ptt,builder:(_,_){
 							final ps=c.ptt;
