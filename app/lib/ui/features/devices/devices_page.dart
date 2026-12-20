@@ -57,7 +57,7 @@ class _DevicesPageState extends State<DevicesPage>{
 				GridView.count(
 					shrinkWrap:true,
 					physics:const NeverScrollableScrollPhysics(),
-					crossAxisCount:2,crossAxisSpacing:8,mainAxisSpacing:8,childAspectRatio:2.6,
+					crossAxisCount:2,crossAxisSpacing:8,mainAxisSpacing:8,childAspectRatio:2.05,
 					children:[
 						_infoTile(p,'Tên / Mã phần cứng',dev.name),
 						_infoTile(p,'Trạng thái Cloud','${dev.online?'ONLINE':'Chờ kết nối'} · ${dev.netLabel}',col:dev.online?p.ok:p.wrn),

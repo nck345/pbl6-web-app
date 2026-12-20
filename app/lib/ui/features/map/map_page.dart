@@ -53,7 +53,7 @@ class _MapPageState extends State<MapPage>{
 					SoftBtn(label:'Đặt làm Tâm An toàn',onTap:t.gpsOk?_setHome:null),
 				]),
 				SizedBox(
-					height:490,
+					height:MediaQuery.sizeOf(context).width<600?380:490,
 					child:ClipRRect(
 						borderRadius:BorderRadius.circular(12),
 						child:Stack(children:[

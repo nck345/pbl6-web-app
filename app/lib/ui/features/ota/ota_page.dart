@@ -72,7 +72,7 @@ class _OtaPageState extends State<OtaPage>{
 			CardHead(title:'Cập nhật phần mềm OTA → Raspberry Pi 4',actions:[TagPill(isNew?'Có bản mới ${_ota.latest}':'Mới nhất',tone:isNew?'wrn':'ok')]),
 			GridView.count(
 				shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
-				crossAxisCount:2,crossAxisSpacing:8,mainAxisSpacing:8,childAspectRatio:2.7,
+				crossAxisCount:2,crossAxisSpacing:8,mainAxisSpacing:8,childAspectRatio:2.05,
 				children:[
 					_kv(p,'Hiện tại (Pi 4)',_ota.current),
 					_kv(p,'Trên Server',_ota.latest),
