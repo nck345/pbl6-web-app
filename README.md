@@ -56,7 +56,7 @@ Trên Pi 4 chỉ cần chạy `python3 main.py`. Nếu muốn trỏ sang backend
 
 Thiết bị biên tự động đẩy telemetry lên `POST /api/edge/telemetry`, đẩy ảnh JPEG lên `POST /api/edge/frame` và mở WebSocket `/ws/edge_audio` để nhận lệnh TTS, luồng âm thanh PTT PCM16 16kHz và cấu hình đồng bộ.
 
-Nếu bật xác thực token trong trang `Thiết bị & Người thân`, sao chép token sinh ra vào trường `device_token` trên Raspberry Pi 4 (hoặc truyền `--device-token`).
+Nếu bật xác thực token trong trang `Thiết bị Pi 4`, sao chép token sinh ra vào trường `device_token` trên Raspberry Pi 4 (hoặc truyền `--device-token`).
 
 ## Kiểm thử tự động
 

@@ -212,8 +212,9 @@ def add_piws(ws,dev_id:str)->None:
 	Pi_ws[ws]=dev_id
 def rem_piws(ws)->None:
 	Pi_ws.pop(ws,None)
-def cnt_piws()->int:
-	return len(Pi_ws)
+def cnt_piws(dev_id:str="")->int:
+	if(not dev_id): return len(Pi_ws)
+	return sum(1 for _w,did in Pi_ws.items() if did==dev_id)
 async def fwd_pcm(chnk:bytes,dev_id:str="")->None:
 	Dead_ws.clear()
 	for ws,did in list(Pi_ws.items()):

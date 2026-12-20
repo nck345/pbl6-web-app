@@ -37,7 +37,8 @@ class _LogsPageState extends State<LogsPage>{
 		await _load();
 	}
 	Future<void> _export() async{
-		final u=Uri.parse('${widget.ctrl.api.baseUrl}/api/logs/export');
+		final tok=Uri.encodeComponent(widget.ctrl.api.token);
+		final u=Uri.parse('${widget.ctrl.api.baseUrl}/api/logs/export?token=$tok');
 		await launchUrl(u,mode:LaunchMode.externalApplication);
 	}
 	Color _lvCol(String lv,BnvPal p){

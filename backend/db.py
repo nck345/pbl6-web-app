@@ -41,37 +41,34 @@ def init_db(hash_fn,def_cfg:dict)->None:
 			cur=con.cursor()
 			cur.executescript("""
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT);
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,phone TEXT DEFAULT '',role TEXT NOT NULL DEFAULT 'owner',pwd_hash TEXT NOT NULL,two_fa INTEGER DEFAULT 1,login_alert INTEGER DEFAULT 1,created_at REAL);
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,phone TEXT DEFAULT '',role TEXT NOT NULL DEFAULT 'owner',pwd_hash TEXT NOT NULL,two_fa INTEGER DEFAULT 1,login_alert INTEGER DEFAULT 1,bound_device_id TEXT NOT NULL DEFAULT 'BlindNav-Pi4-01',active_sid TEXT DEFAULT '',active_at REAL DEFAULT 0,created_at REAL);
 CREATE TABLE IF NOT EXISTS otp_codes(email TEXT PRIMARY KEY,code TEXT NOT NULL,exp_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(device_id TEXT PRIMARY KEY,name TEXT NOT NULL,owner_id INTEGER,pairing_code TEXT UNIQUE,device_token TEXT DEFAULT '',firmware_version TEXT DEFAULT 'v2.3.1',network_label TEXT DEFAULT 'Wi-Fi / 4G',rssi INTEGER DEFAULT -58,last_seen REAL DEFAULT 0,created_at REAL);
-CREATE TABLE IF NOT EXISTS invites(code TEXT PRIMARY KEY,device_id TEXT NOT NULL,owner_id INTEGER,permission TEXT NOT NULL,created_at REAL,used_count INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS relatives(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,name TEXT NOT NULL,email TEXT NOT NULL,permission TEXT NOT NULL,status TEXT DEFAULT 'Đang theo dõi',created_at REAL);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,ts_txt TEXT NOT NULL,cls_name TEXT NOT NULL,confidence TEXT NOT NULL,distance_m REAL,severity TEXT NOT NULL,message TEXT NOT NULL,bbox_json TEXT DEFAULT '{}',snapshot_url TEXT DEFAULT '',acked INTEGER DEFAULT 0,created_at REAL);
 CREATE TABLE IF NOT EXISTS trips(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,time_range TEXT NOT NULL,route TEXT NOT NULL,distance_km REAL NOT NULL,alert_label TEXT NOT NULL,alert_level TEXT NOT NULL,status TEXT NOT NULL,trip_date TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gallery(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,hour_group TEXT NOT NULL,ts_txt TEXT NOT NULL,label TEXT NOT NULL,tag TEXT NOT NULL,snapshot_url TEXT NOT NULL,created_at REAL);
 CREATE TABLE IF NOT EXISTS hw_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,ts_txt TEXT NOT NULL,part TEXT NOT NULL,metric TEXT NOT NULL,event TEXT NOT NULL,created_at REAL);
-CREATE TABLE IF NOT EXISTS sys_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,ts_txt TEXT NOT NULL,source TEXT NOT NULL,level TEXT NOT NULL,message TEXT NOT NULL,created_at REAL);
+CREATE TABLE IF NOT EXISTS sys_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,ts_txt TEXT NOT NULL,source TEXT NOT NULL,level TEXT NOT NULL,message TEXT NOT NULL,user_id INTEGER,created_at REAL);
 CREATE TABLE IF NOT EXISTS ota_history(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,version TEXT NOT NULL,date_txt TEXT NOT NULL,notes TEXT NOT NULL,status TEXT NOT NULL,created_at REAL);
 CREATE TABLE IF NOT EXISTS configs(device_id TEXT PRIMARY KEY,payload_json TEXT NOT NULL,updated_at REAL);
 """)
+			u_cols={r["name"] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
+			if("bound_device_id" not in u_cols): cur.execute("ALTER TABLE users ADD COLUMN bound_device_id TEXT NOT NULL DEFAULT 'BlindNav-Pi4-01'")
+			if("active_sid" not in u_cols): cur.execute("ALTER TABLE users ADD COLUMN active_sid TEXT DEFAULT ''")
+			if("active_at" not in u_cols): cur.execute("ALTER TABLE users ADD COLUMN active_at REAL DEFAULT 0")
+			l_cols={r["name"] for r in cur.execute("PRAGMA table_info(sys_logs)").fetchall()}
+			if("user_id" not in l_cols): cur.execute("ALTER TABLE sys_logs ADD COLUMN user_id INTEGER")
+			cur.execute("DROP TABLE IF EXISTS invites")
+			cur.execute("DROP TABLE IF EXISTS relatives")
 			now=time.time()
 			if(not cur.execute("SELECT 1 FROM users WHERE email='owner@blindnav.vn'").fetchone()):
-				cur.execute("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,created_at) VALUES(?,?,?,?,?,?,?,?)",("owner@blindnav.vn","Nguyễn Văn A","0905 123 456","owner",hash_fn("123456"),1,1,now))
+				cur.execute("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,bound_device_id,active_sid,active_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",("owner@blindnav.vn","Nguyễn Văn A","0905 123 456","owner",hash_fn("123456"),1,1,"BlindNav-Pi4-01","",0,now))
 			if(not cur.execute("SELECT 1 FROM users WHERE email='caregiver@blindnav.vn'").fetchone()):
-				cur.execute("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,created_at) VALUES(?,?,?,?,?,?,?,?)",("caregiver@blindnav.vn","Trần Thị B","0905 999 111","caregiver",hash_fn("123456"),0,1,now))
+				cur.execute("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,bound_device_id,active_sid,active_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",("caregiver@blindnav.vn","Trần Thị B","0905 999 111","caregiver",hash_fn("123456"),0,1,"BlindNav-Pi4-01","",0,now))
 			if(not cur.execute("SELECT 1 FROM users WHERE email='demo@blindnav.vn'").fetchone()):
-				cur.execute("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,created_at) VALUES(?,?,?,?,?,?,?,?)",("demo@blindnav.vn","Tài khoản Demo","0900 000 000","owner",hash_fn("123456"),0,0,now))
-			owner_row=cur.execute("SELECT id FROM users WHERE email='owner@blindnav.vn'").fetchone()
-			oid=owner_row["id"] if owner_row else 1
+				cur.execute("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,bound_device_id,active_sid,active_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",("demo@blindnav.vn","Tài khoản Demo","0900 000 000","owner",hash_fn("123456"),0,0,"BlindNav-Pi4-01","",0,now))
 			if(not cur.execute("SELECT 1 FROM devices WHERE device_id='BlindNav-Pi4-01'").fetchone()):
-				cur.execute("INSERT INTO devices(device_id,name,owner_id,pairing_code,device_token,firmware_version,network_label,rssi,last_seen,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",("BlindNav-Pi4-01","BlindNav-Pi4-01",oid,"PI4-7392-AB","","v2.3.1","4G / Wi-Fi",-58,now,now))
-			if(not cur.execute("SELECT 1 FROM invites").fetchone()):
-				cur.execute("INSERT INTO invites(code,device_id,owner_id,permission,created_at,used_count) VALUES(?,?,?,?,?,?)",("BNV-8492-XK","BlindNav-Pi4-01",oid,"Xem GPS + Nhận SOS",now,0))
-			if(not cur.execute("SELECT 1 FROM relatives").fetchone()):
-				cur.executemany("INSERT INTO relatives(device_id,name,email,permission,status,created_at) VALUES(?,?,?,?,?,?)",[
-					("BlindNav-Pi4-01","Mẹ (Trần Thị B)","me@family.vn","Toàn quyền (GPS + PTT + SOS)","Đang theo dõi",now),
-					("BlindNav-Pi4-01","Anh trai (Nguyễn Văn C)","anh@family.vn","Xem GPS + Nhận SOS","Đang theo dõi",now),
-				])
+				cur.execute("INSERT INTO devices(device_id,name,owner_id,pairing_code,device_token,firmware_version,network_label,rssi,last_seen,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",("BlindNav-Pi4-01","BlindNav-Pi4-01",0,"","","v2.3.1","4G / Wi-Fi",-58,0,now))
 			if(not cur.execute("SELECT 1 FROM alerts").fetchone()):
 				s1=mk_snap("seed_car.jpg","AI SNAPSHOT - 06:14:22","O TO 94% | 0.62m",(68,68,239),(120,76,390,260))
 				s2=mk_snap("seed_glass.jpg","AI SNAPSHOT - 07:48:09","VAT CAN KINH 88% | 0.78m",(11,158,245),(164,62,354,264))
@@ -104,11 +101,11 @@ CREATE TABLE IF NOT EXISTS configs(device_id TEXT PRIMARY KEY,payload_json TEXT 
 					("BlindNav-Pi4-01","08:04:30","IMU MPU6050","Pitch +2.4° · Roll -1.1°","Tư thế đứng thẳng",now-300),
 				])
 			if(not cur.execute("SELECT 1 FROM sys_logs").fetchone()):
-				cur.executemany("INSERT INTO sys_logs(ts_txt,source,level,message,created_at) VALUES(?,?,?,?,?)",[
-					("08:05:14","AUTH","SYS","BlindNav Commercial Hub v5.0 khởi tạo (SQLite Ready)",now-300),
-					("08:05:16","AI_YOLO","INFO","Loaded yolov8n (ncnn, 320x320) - 14.8 FPS",now-240),
-					("08:05:19","HC-SR04","INFO","Ultrasonic polling active at 40Hz",now-180),
-					("08:05:25","IMU","INFO","IMU calibrated - Fall detection armed",now-120),
+				cur.executemany("INSERT INTO sys_logs(ts_txt,source,level,message,user_id,created_at) VALUES(?,?,?,?,?,?)",[
+					("08:05:14","AUTH","SYS","BlindNav Commercial Hub v5.0 khởi tạo (SQLite Ready)",None,now-300),
+					("08:05:16","AI_YOLO","INFO","Loaded yolov8n (ncnn, 320x320) - 14.8 FPS",None,now-240),
+					("08:05:19","HC-SR04","INFO","Ultrasonic polling active at 40Hz",None,now-180),
+					("08:05:25","IMU","INFO","IMU calibrated - Fall detection armed",None,now-120),
 				])
 			if(not cur.execute("SELECT 1 FROM ota_history").fetchone()):
 				cur.executemany("INSERT INTO ota_history(device_id,version,date_txt,notes,status,created_at) VALUES(?,?,?,?,?,?)",[

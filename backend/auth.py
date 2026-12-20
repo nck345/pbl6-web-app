@@ -7,6 +7,7 @@ import secrets
 import time
 from fastapi import HTTPException,Request
 from backend.db import db_one,db_run
+Def_dev="BlindNav-Pi4-01"
 def _get_sec()->bytes:
 	env_s=os.environ.get("BLINDNAV_SECRET","").strip()
 	if(env_s): return env_s.encode("utf-8")
@@ -31,9 +32,16 @@ def _b64_enc(raw:bytes)->str:
 def _b64_dec(txt:str)->bytes:
 	pad="="*((4-len(txt)%4)%4)
 	return base64.urlsafe_b64decode(txt+pad)
-def make_tok(usr:dict,exp_sec:int=86400*7)->str:
+def new_sid(uid:int)->str:
+	sid=secrets.token_hex(16)
+	db_run("UPDATE users SET active_sid=?,active_at=? WHERE id=?",(sid,time.time(),uid))
+	return sid
+def clr_sid(uid:int,sid:str="")->None:
+	if(sid): db_run("UPDATE users SET active_sid='',active_at=0 WHERE id=? AND active_sid=?",(uid,sid))
+	else: db_run("UPDATE users SET active_sid='',active_at=0 WHERE id=?",(uid,))
+def make_tok(usr:dict,sid:str,exp_sec:int=86400*7)->str:
 	hdr=_b64_enc(json.dumps({"alg":"HS256","typ":"JWT"}).encode("utf-8"))
-	pay=_b64_enc(json.dumps({"sub":usr["id"],"email":usr["email"],"name":usr["name"],"role":usr["role"],"exp":int(time.time())+exp_sec},ensure_ascii=False).encode("utf-8"))
+	pay=_b64_enc(json.dumps({"sub":usr["id"],"sid":sid,"email":usr["email"],"name":usr["name"],"role":usr["role"],"exp":int(time.time())+exp_sec},ensure_ascii=False).encode("utf-8"))
 	msg=f"{hdr}.{pay}".encode("ascii")
 	sig=_b64_enc(hmac.new(_get_sec(),msg,hashlib.sha256).digest())
 	return f"{hdr}.{pay}.{sig}"
@@ -57,15 +65,38 @@ def pub_usr(row:dict)->dict:
 		"role":row["role"],
 		"two_fa":bool(row.get("two_fa",0)),
 		"login_alert":bool(row.get("login_alert",0)),
+		"bound_device_id":str(row.get("bound_device_id") or Def_dev),
 	}
-def opt_usr(req:Request):
-	hdr=req.headers.get("Authorization","")
-	if(not hdr.lower().startswith("bearer ")): return None
-	pay=read_tok(hdr[7:].strip())
-	if(not pay): return None
+def chk_tok(tok:str):
+	if(not tok): return None,None,""
+	pay=read_tok(tok)
+	if(not pay): return None,None,"Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+	sid=str(pay.get("sid") or "")
+	if(not sid): return None,None,"Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại."
 	row=db_one("SELECT * FROM users WHERE id=?",(pay["sub"],))
-	return pub_usr(row) if row else None
-def req_usr(req:Request)->dict:
-	usr=opt_usr(req)
-	if(not usr): raise HTTPException(status_code=401,detail="Vui lòng đăng nhập lại")
+	if(not row): return None,None,"Tài khoản không tồn tại."
+	cur_sid=str(row.get("active_sid") or "")
+	if(not cur_sid or not hmac.compare_digest(sid,cur_sid)):
+		return None,None,"Tài khoản đang được sử dụng trên một thiết bị khác. Phiên hiện tại đã bị đăng xuất."
+	usr=pub_usr(row)
+	if(pay.get("role") in ("owner","caregiver")): usr["role"]=pay["role"]
+	return usr,sid,""
+def _ext_tok(req:Request,q_tok:str="")->str:
+	hdr=req.headers.get("Authorization","")
+	if(hdr.lower().startswith("bearer ")): return hdr[7:].strip()
+	return (q_tok or "").strip()
+def opt_usr(req:Request,q_tok:str=""):
+	usr,_sid,_err=chk_tok(_ext_tok(req,q_tok))
 	return usr
+def req_usr(req:Request,q_tok:str="")->dict:
+	tok=_ext_tok(req,q_tok)
+	if(not tok): raise HTTPException(status_code=401,detail="Vui lòng đăng nhập lại")
+	usr,_sid,err=chk_tok(tok)
+	if(not usr): raise HTTPException(status_code=401,detail=err or "Vui lòng đăng nhập lại")
+	return usr
+def req_sess(req:Request)->tuple[dict,str]:
+	tok=_ext_tok(req)
+	if(not tok): raise HTTPException(status_code=401,detail="Vui lòng đăng nhập lại")
+	usr,sid,err=chk_tok(tok)
+	if(not usr): raise HTTPException(status_code=401,detail=err or "Vui lòng đăng nhập lại")
+	return usr,sid

@@ -22,7 +22,6 @@ class _AuthScreenState extends State<AuthScreen>{
 	final _rgName=TextEditingController();
 	final _rgMail=TextEditingController();
 	final _rgPwd=TextEditingController();
-	final _rgCode=TextEditingController();
 	final _fgMail=TextEditingController(text:'owner@blindnav.vn');
 	final _fgOtp=TextEditingController();
 	final _fgNew=TextEditingController();
@@ -31,6 +30,10 @@ class _AuthScreenState extends State<AuthScreen>{
 	void initState(){
 		super.initState();
 		_srvCtl.text=widget.ctrl.api.baseUrl;
+		if(widget.ctrl.authNotice.isNotEmpty){
+			_msg=widget.ctrl.authNotice;
+			_isErr=true;
+		}
 	}
 	@override
 	void dispose(){
@@ -39,7 +42,6 @@ class _AuthScreenState extends State<AuthScreen>{
 		_rgName.dispose();
 		_rgMail.dispose();
 		_rgPwd.dispose();
-		_rgCode.dispose();
 		_fgMail.dispose();
 		_fgOtp.dispose();
 		_fgNew.dispose();
@@ -85,7 +87,6 @@ class _AuthScreenState extends State<AuthScreen>{
 				'email':_rgMail.text.trim(),
 				'password':_rgPwd.text,
 				'role':_regRole,
-				'invite_code':_rgCode.text.trim(),
 			});
 			_setMsg('Đã tạo tài khoản thành công. Đang vào hệ thống...');
 			await widget.ctrl.setSession('${r['token']}',UserMod.fromJson(Map<String,dynamic>.from(r['user'] as Map)));
@@ -210,14 +211,13 @@ class _AuthScreenState extends State<AuthScreen>{
 											const SizedBox(height:10),
 											SoftBtn(label:'Vào xem nhanh (Chế độ Demo)',compact:false,onTap:_busy?null:_doDemo),
 										]else if(_tab=='reg')...[
-											_rolePick(_regRole,(v)=>setState(()=>_regRole=v),'Tài khoản Người dùng','Ghép nối hộp đeo Pi 4','Tài khoản Người thân','Nhập mã mời theo dõi'),
+											_rolePick(_regRole,(v)=>setState(()=>_regRole=v),'Tài khoản Người dùng','Tự động kết nối Pi 4 mặc định','Tài khoản Người thân','Tự động kết nối Pi 4 mặc định'),
 											const SizedBox(height:10),
 											TextField(controller:_rgName,decoration:const InputDecoration(labelText:'Họ và tên')),
 											const SizedBox(height:10),
 											TextField(controller:_rgMail,decoration:const InputDecoration(labelText:'Email / SĐT')),
 											const SizedBox(height:10),
 											TextField(controller:_rgPwd,obscureText:true,decoration:const InputDecoration(labelText:'Mật khẩu (tối thiểu 6 ký tự)')),
-											if(_regRole=='caregiver')...[const SizedBox(height:10),TextField(controller:_rgCode,decoration:const InputDecoration(labelText:'Mã mời liên kết (VD: BNV-8492-XK)'))],
 											const SizedBox(height:14),
 											GradBtn(label:_busy?'Đang tạo...':'Tạo tài khoản',onTap:_busy?null:_doReg),
 										]else...[

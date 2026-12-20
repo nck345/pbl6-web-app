@@ -7,6 +7,7 @@ import '../models/app_models.dart';
 class ApiSvc{
 	String baseUrl=def_url();
 	String token='';
+	void Function(String msg)? onAuthExpired;
 	Future<void> init() async{
 		final sp=await SharedPreferences.getInstance();
 		final sv=sp.getString('bnv_url');
@@ -41,27 +42,37 @@ class ApiSvc{
 		if(token.isNotEmpty) h['Authorization']='Bearer $token';
 		return h;
 	}
+	bool _isAuthRoute(String path)=>path.startsWith('/api/auth/login')||path.startsWith('/api/auth/register')||path.startsWith('/api/auth/demo')||path.startsWith('/api/auth/forgot')||path.startsWith('/api/auth/reset')||path.startsWith('/api/auth/logout');
+	void _chkUnauth(String path,int code,Map<String,dynamic> dat){
+		if(code==401&&token.isNotEmpty&&!_isAuthRoute(path)){
+			onAuthExpired?.call('${dat['detail']??'Phiên đăng nhập đã kết thúc.'}');
+		}
+	}
 	Future<Map<String,dynamic>> getJson(String path) async{
 		final res=await http.get(Uri.parse('$baseUrl$path'),headers:_hdr(false)).timeout(const Duration(seconds:8));
 		final dat=_dec(res.body);
+		_chkUnauth(path,res.statusCode,dat);
 		if(res.statusCode>=400) throw Exception('${dat['detail']??'HTTP ${res.statusCode}'}');
 		return dat;
 	}
 	Future<Map<String,dynamic>> postJson(String path,[Map<String,dynamic>? body]) async{
 		final res=await http.post(Uri.parse('$baseUrl$path'),headers:_hdr(),body:jsonEncode(body??{})).timeout(const Duration(seconds:10));
 		final dat=_dec(res.body);
+		_chkUnauth(path,res.statusCode,dat);
 		if(res.statusCode>=400) throw Exception('${dat['detail']??'HTTP ${res.statusCode}'}');
 		return dat;
 	}
 	Future<Map<String,dynamic>> putJson(String path,Map<String,dynamic> body) async{
 		final res=await http.put(Uri.parse('$baseUrl$path'),headers:_hdr(),body:jsonEncode(body)).timeout(const Duration(seconds:10));
 		final dat=_dec(res.body);
+		_chkUnauth(path,res.statusCode,dat);
 		if(res.statusCode>=400) throw Exception('${dat['detail']??'HTTP ${res.statusCode}'}');
 		return dat;
 	}
 	Future<Map<String,dynamic>> delJson(String path) async{
 		final res=await http.delete(Uri.parse('$baseUrl$path'),headers:_hdr(false)).timeout(const Duration(seconds:8));
 		final dat=_dec(res.body);
+		_chkUnauth(path,res.statusCode,dat);
 		if(res.statusCode>=400) throw Exception('${dat['detail']??'HTTP ${res.statusCode}'}');
 		return dat;
 	}
@@ -69,12 +80,17 @@ class ApiSvc{
 		try{
 			final ts=DateTime.now().millisecondsSinceEpoch;
 			final res=await http.get(Uri.parse('$baseUrl/api/snapshot.jpg?t=$ts'),headers:_hdr(false)).timeout(const Duration(seconds:3));
+			if(res.statusCode==401&&token.isNotEmpty){
+				final dat=_dec(res.body);
+				onAuthExpired?.call('${dat['detail']??'Tài khoản đang được sử dụng trên một thiết bị khác.'}');
+				return null;
+			}
 			if(res.statusCode==200&&res.bodyBytes.length>100) return res.bodyBytes;
 		}catch(_){}
 		return null;
 	}
-	WebSocketChannel openTel()=>WebSocketChannel.connect(Uri.parse('$wsBase/ws/tel'));
-	WebSocketChannel openPtt()=>WebSocketChannel.connect(Uri.parse('$wsBase/ws/ptt'));
+	WebSocketChannel openTel()=>WebSocketChannel.connect(Uri.parse('$wsBase/ws/tel?token=${Uri.encodeComponent(token)}'));
+	WebSocketChannel openPtt()=>WebSocketChannel.connect(Uri.parse('$wsBase/ws/ptt?token=${Uri.encodeComponent(token)}'));
 	Map<String,dynamic> _dec(String raw){
 		try{
 			final x=jsonDecode(raw);

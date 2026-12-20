@@ -13,29 +13,45 @@ from fastapi import FastAPI,HTTPException,Query,Request,WebSocket,WebSocketDisco
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse,PlainTextResponse,Response,StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from backend.auth import chk_pwd,hash_pwd,make_tok,opt_usr,pub_usr,req_usr
+from backend.auth import Def_dev,chk_pwd,chk_tok,clr_sid,hash_pwd,make_tok,new_sid,pub_usr,req_sess,req_usr
 from backend.cfg import Cur_cfg,load_cfg,rst_cfg,save_cfg
 from backend.db import Snap_dir,db_all,db_one,db_run,init_db
 from backend.edge import add_pcm,add_piws,beg_pcm,chk_dtok,cnt_piws,end_pcm,fwd_cmd,fwd_pcm,get_edg,get_efm,get_wav,pub_mq,pull_edg,pull_frm,push_tts,rem_piws,set_efm,start_mq,stop_mq,stream_frm,upd_edg
 from backend.sim import get_jpg,set_ptt,set_scn,step_sim
 Base_dir=Path(__file__).resolve().parents[1]
 Web_dir=Base_dir/"app"/"build"/"web"
-Tel_ws=set()
+Tel_ws={}
+Ptt_ws={}
 Dead_tel=set()
 Cur_st={}
 Run_flg={"on":True,"emg":False,"gf":False,"fall":False,"emg_ts":0.0,"gf_ts":0.0,"fall_ts":0.0,"rec_log":True}
 Ota_st={"busy":False,"pct":0,"step":0,"status":"Sẵn sàng tải bản cập nhật.","current":"v2.3.1","latest":"v2.4.0","size":"18.4 MB","sha256":"a94f3c1e72b8...c81e"}
-def add_log(src:str,lvl:str,msg:str)->None:
+Kick_msg="Tài khoản này vừa được đăng nhập trên một thiết bị khác."
+def add_log(src:str,lvl:str,msg:str,user_id=None)->None:
 	if(not Run_flg["rec_log"]): return
 	ts=time.strftime("%H:%M:%S")
-	db_run("INSERT INTO sys_logs(ts_txt,source,level,message,created_at) VALUES(?,?,?,?,?)",(ts,src,lvl,msg,time.time()))
+	db_run("INSERT INTO sys_logs(ts_txt,source,level,message,user_id,created_at) VALUES(?,?,?,?,?,?)",(ts,src,lvl,msg,user_id,time.time()))
 	db_run("DELETE FROM sys_logs WHERE id NOT IN (SELECT id FROM sys_logs ORDER BY id DESC LIMIT 250)")
-def get_logs(src:str="all",lim:int=120)->list[dict]:
-	if(src and src!="all"):
-		Rows=db_all("SELECT id,ts_txt AS ts,source AS src,level AS lv,message AS msg FROM sys_logs WHERE source=? ORDER BY id DESC LIMIT ?",(src,lim))
-	else:
-		Rows=db_all("SELECT id,ts_txt AS ts,source AS src,level AS lv,message AS msg FROM sys_logs ORDER BY id DESC LIMIT ?",(lim,))
-	return Rows
+def get_logs(src:str="all",lim:int=120,uid=None)->list[dict]:
+	if(uid is None):
+		if(src and src!="all"): return db_all("SELECT id,ts_txt AS ts,source AS src,level AS lv,message AS msg FROM sys_logs WHERE user_id IS NULL AND source=? ORDER BY id DESC LIMIT ?",(src,lim))
+		return db_all("SELECT id,ts_txt AS ts,source AS src,level AS lv,message AS msg FROM sys_logs WHERE user_id IS NULL ORDER BY id DESC LIMIT ?",(lim,))
+	if(src and src!="all"): return db_all("SELECT id,ts_txt AS ts,source AS src,level AS lv,message AS msg FROM sys_logs WHERE (user_id IS NULL OR user_id=?) AND source=? ORDER BY id DESC LIMIT ?",(uid,src,lim))
+	return db_all("SELECT id,ts_txt AS ts,source AS src,level AS lv,message AS msg FROM sys_logs WHERE (user_id IS NULL OR user_id=?) ORDER BY id DESC LIMIT ?",(uid,lim))
+async def kick_ws(uid:int,keep_sid:str="")->None:
+	pay=json.dumps({"type":"session_kicked","message":Kick_msg},ensure_ascii=False)
+	for Store in (Tel_ws,Ptt_ws):
+		for ws,info in list(Store.items()):
+			if(info["uid"]==uid and (not keep_sid or info["sid"]!=keep_sid)):
+				Store.pop(ws,None)
+				try:
+					await ws.send_text(pay)
+				except Exception:
+					pass
+				try:
+					await ws.close(code=4001,reason=Kick_msg)
+				except Exception:
+					pass
 def sav_snp(jpg:bytes,prefix:str)->str:
 	if(not jpg): return ""
 	Snap_dir.mkdir(parents=True,exist_ok=True)
@@ -63,26 +79,42 @@ def cur_jpg()->bytes:
 	jpg=get_jpg()
 	return jpg if jpg else Off_jpg
 def _dev_id(req:Request)->str:
-	return (req.headers.get("X-Device-Id") or "BlindNav-Pi4-01").strip()
+	return (req.headers.get("X-Device-Id") or Def_dev).strip()
 def _dev_tok(req:Request)->str:
 	return (req.headers.get("X-Device-Token") or "").strip()
-def _mk_code(prefix:str)->str:
-	num="".join(random.choices(string.digits,k=4))
-	suf="".join(random.choices(string.ascii_uppercase,k=2))
-	return f"{prefix}-{num}-{suf}"
-def _alr_cnt()->int:
-	r=db_one("SELECT COUNT(*) AS c FROM alerts WHERE acked=0")
+def _alr_cnt(dev_id:str=Def_dev)->int:
+	r=db_one("SELECT COUNT(*) AS c FROM alerts WHERE device_id=? AND acked=0",(dev_id,))
 	return int(r["c"]) if r else 0
+def _dev_pub(dev_id:str)->dict:
+	row=db_one("SELECT device_id,name,firmware_version,network_label,rssi,last_seen,CASE WHEN device_token!='' THEN 1 ELSE 0 END AS has_token FROM devices WHERE device_id=?",(dev_id,))
+	now=time.time()
+	if(not row):
+		return {"device_id":dev_id,"name":dev_id,"firmware_version":Ota_st["current"],"network_label":"4G / Wi-Fi","rssi":-58,"last_seen":0,"has_token":False,"online":cnt_piws(dev_id)>0,"last_seen_s":-1}
+	ls=float(row.get("last_seen") or 0.0)
+	return {
+		"device_id":row["device_id"],
+		"name":row["name"],
+		"firmware_version":row["firmware_version"],
+		"network_label":row["network_label"],
+		"rssi":int(row["rssi"]),
+		"has_token":bool(row["has_token"]),
+		"online":(ls>0 and (now-ls)<10.0) or cnt_piws(dev_id)>0,
+		"last_seen_s":max(0,int(now-ls)) if ls>0 else -1,
+	}
 async def bcast_st(st:dict)->None:
 	Dead_tel.clear()
-	msg=json.dumps({"type":"telemetry","data":st,"unread_alerts":_alr_cnt(),"logs":get_logs("all",25)},ensure_ascii=False)
-	for ws in list(Tel_ws):
+	cache_l={}
+	for ws,info in list(Tel_ws.items()):
+		uid=info["uid"]
+		did=info["dev_id"]
+		if(uid not in cache_l):
+			cache_l[uid]=json.dumps({"type":"telemetry","data":st,"unread_alerts":_alr_cnt(did),"logs":get_logs("all",25,uid)},ensure_ascii=False)
 		try:
-			await ws.send_text(msg)
+			await ws.send_text(cache_l[uid])
 		except Exception:
 			Dead_tel.add(ws)
 	for ws in Dead_tel:
-		Tel_ws.discard(ws)
+		Tel_ws.pop(ws,None)
 async def run_tel()->None:
 	cnt=0
 	while(Run_flg["on"]):
@@ -101,7 +133,7 @@ async def run_tel()->None:
 		gf=bool(st.get("geofence_breach"))
 		if(fall and not Run_flg["fall"] and now-Run_flg["fall_ts"]>8.0):
 			add_log("IMU","ERR","Cảnh báo SOS: Phát hiện dấu hiệu té ngã (IMU)")
-			add_alr(st.get("device_id","BlindNav-Pi4-01"),"Té ngã (IMU)","99%",None,"dng","Cảnh báo SOS: IMU phát hiện nghiêng/ngã đột ngột",{"left":0.25,"top":0.25,"width":0.5,"height":0.5},cur_jpg())
+			add_alr(st.get("device_id",Def_dev),"Té ngã (IMU)","99%",None,"dng","Cảnh báo SOS: IMU phát hiện nghiêng/ngã đột ngột",{"left":0.25,"top":0.25,"width":0.5,"height":0.5},cur_jpg())
 			Run_flg["fall_ts"]=now
 		Run_flg["fall"]=fall
 		if(emg and not fall and not Run_flg["emg"] and now-Run_flg["emg_ts"]>6.0):
@@ -110,7 +142,7 @@ async def run_tel()->None:
 			obs=st.get("obstacles",[])
 			top_cls=obs[0]["class_name"] if obs else "Vật cản"
 			add_log("AI_YOLO","ERR",f"Vật cản khẩn cấp ({top_cls}) ở {d_txt}")
-			add_alr(st.get("device_id","BlindNav-Pi4-01"),top_cls,"94%",d,"dng",f"Vật cản quá gần ở khoảng cách {d_txt}",{"left":0.24,"top":0.22,"width":0.52,"height":0.56},cur_jpg())
+			add_alr(st.get("device_id",Def_dev),top_cls,"94%",d,"dng",f"Vật cản quá gần ở khoảng cách {d_txt}",{"left":0.24,"top":0.22,"width":0.52,"height":0.56},cur_jpg())
 			Run_flg["emg_ts"]=now
 		Run_flg["emg"]=emg
 		if(gf and not Run_flg["gf"] and now-Run_flg["gf_ts"]>10.0):
@@ -127,7 +159,7 @@ async def life(_app:FastAPI):
 	from backend.cfg import Def_cfg
 	init_db(hash_pwd,Def_cfg)
 	cfg=load_cfg()
-	dev=db_one("SELECT firmware_version FROM devices WHERE device_id='BlindNav-Pi4-01'")
+	dev=db_one("SELECT firmware_version FROM devices WHERE device_id=?",(Def_dev,))
 	if(dev and dev.get("firmware_version")): Ota_st["current"]=dev["firmware_version"]
 	Run_flg["on"]=True
 	if(cfg.get("system",{}).get("mode")=="edge_live"):
@@ -158,21 +190,15 @@ async def reg(req:Request):
 	email=str(raw.get("email","")).strip().lower()
 	pwd=str(raw.get("password",""))
 	role=str(raw.get("role","owner")).strip()
-	code=str(raw.get("invite_code","")).strip().upper()
 	if(role not in ("owner","caregiver")): role="caregiver"
 	if(not name or not email or len(pwd)<6): raise HTTPException(status_code=400,detail="Vui lòng nhập đủ tên, email và mật khẩu tối thiểu 6 ký tự")
 	if(db_one("SELECT id FROM users WHERE email=?",(email,))): raise HTTPException(status_code=409,detail="Email hoặc số điện thoại này đã tồn tại")
 	now=time.time()
-	uid=db_run("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,created_at) VALUES(?,?,?,?,?,?,?,?)",(email,name,"",role,hash_pwd(pwd),1,1,now))
-	if(role=="caregiver" and code):
-		inv=db_one("SELECT * FROM invites WHERE code=?",(code,))
-		if(inv):
-			db_run("INSERT INTO relatives(device_id,name,email,permission,status,created_at) VALUES(?,?,?,?,?,?)",(inv["device_id"],name,email,inv["permission"],"Đang theo dõi",now))
-			db_run("UPDATE invites SET used_count=used_count+1 WHERE code=?",(code,))
-			add_log("LINK","INFO",f"Người thân {name} đã liên kết bằng mã {code}")
+	uid=db_run("INSERT INTO users(email,name,phone,role,pwd_hash,two_fa,login_alert,bound_device_id,active_sid,active_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(email,name,"",role,hash_pwd(pwd),1,1,Def_dev,"",0,now))
+	sid=new_sid(uid)
 	usr=pub_usr(db_one("SELECT * FROM users WHERE id=?",(uid,)))
-	add_log("AUTH","INFO",f"Tạo tài khoản mới: {email} ({role})")
-	return {"ok":True,"token":make_tok(usr),"user":usr}
+	add_log("AUTH","INFO",f"Tạo tài khoản mới và kết nối mặc định {Def_dev}",user_id=uid)
+	return {"ok":True,"token":make_tok(usr,sid),"user":usr}
 @app.post("/api/auth/login")
 async def login(req:Request):
 	raw=await req.json()
@@ -183,8 +209,10 @@ async def login(req:Request):
 	if(not row or not chk_pwd(pwd,row["pwd_hash"])): raise HTTPException(status_code=401,detail="Sai tài khoản hoặc mật khẩu")
 	usr=pub_usr(row)
 	if(role in ("owner","caregiver")): usr["role"]=role
-	add_log("AUTH","INFO",f"Đăng nhập thành công: {email} ({usr['role']})")
-	return {"ok":True,"token":make_tok(usr),"user":usr}
+	sid=new_sid(usr["id"])
+	await kick_ws(usr["id"],keep_sid=sid)
+	add_log("AUTH","INFO",f"Đăng nhập thành công ({usr['role']})",user_id=usr["id"])
+	return {"ok":True,"token":make_tok(usr,sid),"user":usr}
 @app.post("/api/auth/demo")
 async def demo_in(req:Request):
 	raw={}
@@ -195,10 +223,20 @@ async def demo_in(req:Request):
 	role=str(raw.get("role","owner"))
 	if(role not in ("owner","caregiver")): role="owner"
 	row=db_one("SELECT * FROM users WHERE email='demo@blindnav.vn'")
-	usr=pub_usr(row) if row else {"id":0,"email":"demo@blindnav.vn","name":"Tài khoản Demo","phone":"","role":role,"two_fa":False,"login_alert":False}
+	if(not row): raise HTTPException(status_code=500,detail="Chưa khởi tạo tài khoản demo")
+	usr=pub_usr(row)
 	usr["role"]=role
-	add_log("AUTH","INFO",f"Vào chế độ Demo ({role})")
-	return {"ok":True,"token":make_tok(usr),"user":usr}
+	sid=new_sid(usr["id"])
+	await kick_ws(usr["id"],keep_sid=sid)
+	add_log("AUTH","INFO",f"Vào chế độ Demo ({role})",user_id=usr["id"])
+	return {"ok":True,"token":make_tok(usr,sid),"user":usr}
+@app.post("/api/auth/logout")
+async def logout(req:Request):
+	usr,sid=req_sess(req)
+	clr_sid(usr["id"],sid)
+	await kick_ws(usr["id"],keep_sid="")
+	add_log("AUTH","INFO","Đăng xuất phiên hiện tại",user_id=usr["id"])
+	return {"ok":True}
 @app.post("/api/auth/forgot")
 async def forgot(req:Request):
 	raw=await req.json()
@@ -208,7 +246,7 @@ async def forgot(req:Request):
 	if(not row): raise HTTPException(status_code=404,detail="Không tìm thấy tài khoản với email này")
 	otp="".join(random.choices(string.digits,k=6))
 	db_run("INSERT OR REPLACE INTO otp_codes(email,code,exp_at) VALUES(?,?,?)",(email,otp,time.time()+600))
-	add_log("AUTH","INFO",f"Đã tạo mã OTP khôi phục cho {email}")
+	add_log("AUTH","INFO","Đã tạo mã OTP khôi phục mật khẩu",user_id=row["id"])
 	return {"ok":True,"message":"Đã tạo mã OTP khôi phục (môi trường demo hiển thị sẵn mã)","demo_otp":otp}
 @app.post("/api/auth/reset")
 async def reset_pwd(req:Request):
@@ -219,9 +257,12 @@ async def reset_pwd(req:Request):
 	if(len(new_p)<6): raise HTTPException(status_code=400,detail="Mật khẩu mới tối thiểu 6 ký tự")
 	rec=db_one("SELECT * FROM otp_codes WHERE email=?",(email,))
 	if(not rec or rec["code"]!=otp or float(rec["exp_at"])<time.time()): raise HTTPException(status_code=400,detail="Mã OTP không đúng hoặc đã hết hạn")
-	db_run("UPDATE users SET pwd_hash=? WHERE email=?",(hash_pwd(new_p),email))
+	row=db_one("SELECT id FROM users WHERE email=?",(email,))
+	db_run("UPDATE users SET pwd_hash=?,active_sid='',active_at=0 WHERE email=?",(hash_pwd(new_p),email))
 	db_run("DELETE FROM otp_codes WHERE email=?",(email,))
-	add_log("AUTH","INFO",f"Đã đặt lại mật khẩu cho {email}")
+	if(row):
+		await kick_ws(row["id"])
+		add_log("AUTH","INFO","Đã đặt lại mật khẩu và đăng xuất các phiên cũ",user_id=row["id"])
 	return {"ok":True,"message":"Đổi mật khẩu thành công"}
 @app.get("/api/auth/me")
 async def me(req:Request):
@@ -240,41 +281,49 @@ async def upd_prf(req:Request):
 		if(len(new_p)<6): raise HTTPException(status_code=400,detail="Mật khẩu mới tối thiểu 6 ký tự")
 		db_run("UPDATE users SET pwd_hash=? WHERE id=?",(hash_pwd(new_p),usr["id"]))
 	row=db_one("SELECT * FROM users WHERE id=?",(usr["id"],))
-	add_log("AUTH","INFO",f"Cập nhật hồ sơ tài khoản {usr['email']}")
+	add_log("AUTH","INFO","Cập nhật hồ sơ tài khoản",user_id=usr["id"])
 	return {"ok":True,"user":pub_usr(row)}
 @app.get("/api/state")
-async def get_st():
+async def get_st(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
 	if(not Cur_st):
-		cfg=Cur_cfg if Cur_cfg else load_cfg()
+		cfg=Cur_cfg if Cur_cfg else load_cfg(did)
 		Cur_st.update(get_edg(cfg) if cfg.get("system",{}).get("mode")=="edge_live" else step_sim(cfg))
-	return {"telemetry":dict(Cur_st),"unread_alerts":_alr_cnt(),"logs":get_logs("all",30),"ota":dict(Ota_st)}
+	return {"telemetry":dict(Cur_st),"unread_alerts":_alr_cnt(did),"logs":get_logs("all",30,usr["id"]),"ota":dict(Ota_st)}
 @app.get("/api/config")
-async def get_cfg(device_id:str="BlindNav-Pi4-01"):
-	return load_cfg(device_id)
+async def get_cfg(req:Request):
+	usr=req_usr(req)
+	return load_cfg(usr["bound_device_id"])
 @app.put("/api/config")
-async def put_cfg(req:Request,device_id:str="BlindNav-Pi4-01"):
+async def put_cfg(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
 	raw=await req.json()
 	if(not isinstance(raw,dict)): raise HTTPException(status_code=400,detail="Payload không hợp lệ")
-	cfg,err=save_cfg(raw,device_id)
+	cfg,err=save_cfg(raw,did)
 	if(err): raise HTTPException(status_code=400,detail=err)
 	pub_mq("blindnav/config",cfg)
-	await fwd_cmd({"type":"config","data":cfg},device_id if cnt_piws()>0 else "")
-	add_log("AUTH","INFO",f"Đã lưu và đồng bộ cấu hình thiết bị {device_id}")
-	return {"ok":True,"config":cfg,"pushed_to_edge":cnt_piws()>0}
+	await fwd_cmd({"type":"config","data":cfg},did if cnt_piws(did)>0 else "")
+	add_log("AUTH","INFO",f"Đã lưu và đồng bộ cấu hình thiết bị {did}",user_id=usr["id"])
+	return {"ok":True,"config":cfg,"pushed_to_edge":cnt_piws(did)>0}
 @app.post("/api/config/reset")
-async def post_rst(device_id:str="BlindNav-Pi4-01"):
-	cfg=rst_cfg(device_id)
+async def post_rst(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
+	cfg=rst_cfg(did)
 	pub_mq("blindnav/config",cfg)
-	await fwd_cmd({"type":"config","data":cfg})
-	add_log("AUTH","INFO","Đã khôi phục cấu hình mặc định")
+	await fwd_cmd({"type":"config","data":cfg},did if cnt_piws(did)>0 else "")
+	add_log("AUTH","INFO","Đã khôi phục cấu hình mặc định",user_id=usr["id"])
 	return {"ok":True,"config":cfg}
 @app.post("/api/scenario")
 async def post_scn(req:Request):
+	usr=req_usr(req)
 	raw=await req.json()
 	scn=str(raw.get("scenario","normal"))
 	if(scn not in ("normal","emergency","invisible","geofence","fall")): raise HTTPException(status_code=400,detail="Kịch bản không hợp lệ")
 	set_scn(scn)
-	cfg=Cur_cfg if Cur_cfg else load_cfg()
+	cfg=Cur_cfg if Cur_cfg else load_cfg(usr["bound_device_id"])
 	if(cfg.get("system",{}).get("mode","edge_live")!="edge_live"):
 		st=step_sim(cfg)
 		Cur_st.clear()
@@ -283,28 +332,33 @@ async def post_scn(req:Request):
 	return {"ok":True,"scenario":scn}
 @app.post("/api/tts")
 async def post_tts(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
 	raw=await req.json()
 	txt=str(raw.get("text","")).strip()
 	if(not txt): raise HTTPException(status_code=400,detail="Nội dung rỗng")
 	set_ptt(False,0.0,txt)
-	await fwd_cmd({"type":"tts","text":txt})
-	cfg=Cur_cfg if Cur_cfg else load_cfg()
-	if(cnt_piws()==0 and cfg.get("system",{}).get("mode")=="edge_live"): await push_tts(cfg,txt)
+	await fwd_cmd({"type":"tts","text":txt},did)
+	cfg=Cur_cfg if Cur_cfg else load_cfg(did)
+	if(cnt_piws(did)==0 and cfg.get("system",{}).get("mode")=="edge_live"): await push_tts(cfg,txt)
 	pub_mq("blindnav/tts",{"text":txt})
 	add_log("AUDIO_PTT","INFO",f"TTS: {txt}")
-	return {"ok":True,"text":txt,"edge_clients":cnt_piws()}
+	return {"ok":True,"text":txt,"edge_clients":cnt_piws(did)}
 @app.get("/api/ptt/last.wav")
-async def get_ptt():
+async def get_ptt(req:Request):
+	req_usr(req)
 	wav=get_wav()
 	if(not wav): raise HTTPException(status_code=404,detail="Chưa có đoạn ghi âm nào")
 	return Response(content=wav,media_type="audio/wav",headers={"Cache-Control":"no-store"})
 @app.post("/api/capture")
-async def capture():
+async def capture(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
 	jpg=cur_jpg()
 	url=sav_snp(jpg,"cap")
 	hr=time.strftime("%H:00 - %H:59")
 	ts=time.strftime("%H:%M:%S")
-	db_run("INSERT INTO gallery(device_id,hour_group,ts_txt,label,tag,snapshot_url,created_at) VALUES(?,?,?,?,?,?,?)",("BlindNav-Pi4-01",hr,ts,"Ảnh chụp thủ công","CAM",url,time.time()))
+	db_run("INSERT INTO gallery(device_id,hour_group,ts_txt,label,tag,snapshot_url,created_at) VALUES(?,?,?,?,?,?,?)",(did,hr,ts,"Ảnh chụp thủ công","CAM",url,time.time()))
 	add_log("AI_YOLO","INFO",f"Đã chụp ảnh lưu vào kho lúc {ts}")
 	return {"ok":True,"snapshot_url":url,"ts":ts}
 @app.get("/api/snapshots/{fname}")
@@ -314,53 +368,40 @@ async def get_snp(fname:str):
 	if(not p.is_file()): raise HTTPException(status_code=404,detail="Không tìm thấy ảnh")
 	return FileResponse(str(p),media_type="image/jpeg",headers={"Cache-Control":"max-age=60"})
 @app.get("/api/alerts")
-async def list_alr():
-	Rows=db_all("SELECT * FROM alerts ORDER BY created_at DESC LIMIT 60")
+async def list_alr(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
+	Rows=db_all("SELECT * FROM alerts WHERE device_id=? ORDER BY created_at DESC LIMIT 60",(did,))
 	for r in Rows:
 		try:
 			r["bbox"]=json.loads(r.get("bbox_json") or "{}")
 		except Exception:
 			r["bbox"]={}
 		r["acked"]=bool(r.get("acked",0))
-	return {"alerts":Rows,"unread":_alr_cnt()}
+	return {"alerts":Rows,"unread":_alr_cnt(did)}
 @app.post("/api/alerts/ack-all")
-async def ack_all():
-	db_run("UPDATE alerts SET acked=1 WHERE acked=0")
-	add_log("AUTH","INFO","Đã đánh dấu xem toàn bộ cảnh báo")
+async def ack_all(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
+	db_run("UPDATE alerts SET acked=1 WHERE device_id=? AND acked=0",(did,))
+	add_log("AUTH","INFO","Đã đánh dấu xem toàn bộ cảnh báo",user_id=usr["id"])
 	return {"ok":True,"unread":0}
 @app.post("/api/alerts/{aid}/ack")
-async def ack_one(aid:int):
-	db_run("UPDATE alerts SET acked=1 WHERE id=?",(aid,))
-	return {"ok":True,"unread":_alr_cnt()}
+async def ack_one(aid:int,req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
+	db_run("UPDATE alerts SET acked=1 WHERE id=? AND device_id=?",(aid,did))
+	return {"ok":True,"unread":_alr_cnt(did)}
 @app.get("/api/devices")
-async def list_dev():
-	Devs=db_all("SELECT device_id,name,pairing_code,firmware_version,network_label,rssi,last_seen,CASE WHEN device_token!='' THEN 1 ELSE 0 END AS has_token FROM devices ORDER BY created_at ASC")
-	now=time.time()
-	for d in Devs:
-		d["online"]=(now-float(d.get("last_seen") or 0.0))<10.0 or cnt_piws()>0
-		d["has_token"]=bool(d.get("has_token"))
-		d["last_seen_s"]=max(0,int(now-float(d.get("last_seen") or now)))
-	Rels=db_all("SELECT id,device_id,name,email,permission,status FROM relatives ORDER BY id DESC")
-	Invs=db_all("SELECT code,device_id,permission,used_count FROM invites ORDER BY created_at DESC LIMIT 5")
-	return {"devices":Devs,"relatives":Rels,"invite":Invs[0] if Invs else None}
-@app.post("/api/devices/pair")
-async def pair_dev(req:Request):
-	raw=await req.json()
-	code=str(raw.get("pairing_code","")).strip().upper()
-	name=str(raw.get("name","")).strip()
-	if(not code or len(code)<4): raise HTTPException(status_code=400,detail="Mã ghép nối không hợp lệ")
-	ext=db_one("SELECT * FROM devices WHERE pairing_code=?",(code,))
-	if(ext):
-		add_log("LINK","INFO",f"Xác nhận ghép nối lại thiết bị {ext['device_id']} ({code})")
-		return {"ok":True,"device":ext,"token":ext.get("device_token","")}
-	usr=opt_usr(req)
-	did=name if name else f"BlindNav-{code}"
-	tok=secrets.token_urlsafe(18)
-	db_run("INSERT INTO devices(device_id,name,owner_id,pairing_code,device_token,firmware_version,network_label,rssi,last_seen,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(did,did,usr["id"] if usr else 1,code,tok,"v2.3.1","Wi-Fi / 4G",-60,time.time(),time.time()))
-	add_log("LINK","INFO",f"Đã ghép nối thiết bị mới: {did} ({code})")
-	return {"ok":True,"device":{"device_id":did,"pairing_code":code,"name":did},"device_token":tok}
+async def list_dev(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
+	dev=_dev_pub(did)
+	return {"device":dev,"devices":[dev]}
 @app.post("/api/devices/{dev_id}/token")
 async def rot_tok(dev_id:str,req:Request):
+	usr=req_usr(req)
+	if(dev_id!=usr["bound_device_id"]): raise HTTPException(status_code=403,detail="Không có quyền truy cập thiết bị này")
 	raw={}
 	try:
 		raw=await req.json()
@@ -369,64 +410,54 @@ async def rot_tok(dev_id:str,req:Request):
 	clear=bool(raw.get("clear",False))
 	tok="" if clear else secrets.token_urlsafe(18)
 	db_run("UPDATE devices SET device_token=? WHERE device_id=?",(tok,dev_id))
-	add_log("LINK","INFO",f"Đã {'tắt' if clear else 'tạo mới'} token cho {dev_id}")
+	add_log("LINK","INFO",f"Đã {'tắt' if clear else 'tạo mới'} token cho {dev_id}",user_id=usr["id"])
 	return {"ok":True,"device_id":dev_id,"device_token":tok}
-@app.post("/api/invites")
-async def new_inv(req:Request):
-	raw={}
-	try:
-		raw=await req.json()
-	except Exception:
-		pass
-	perm=str(raw.get("permission","Xem GPS + Nhận SOS")).strip()
-	did=str(raw.get("device_id","BlindNav-Pi4-01")).strip()
-	code=_mk_code("BNV")
-	usr=opt_usr(req)
-	db_run("INSERT INTO invites(code,device_id,owner_id,permission,created_at,used_count) VALUES(?,?,?,?,?,?)",(code,did,usr["id"] if usr else 1,perm,time.time(),0))
-	add_log("LINK","INFO",f"Tạo mã mời người thân mới: {code}")
-	return {"ok":True,"code":code,"permission":perm,"device_id":did}
-@app.delete("/api/relatives/{rid}")
-async def del_rel(rid:int):
-	row=db_one("SELECT name FROM relatives WHERE id=?",(rid,))
-	if(not row): raise HTTPException(status_code=404,detail="Không tìm thấy người thân")
-	db_run("DELETE FROM relatives WHERE id=?",(rid,))
-	add_log("LINK","WARN",f"Đã hủy liên kết người thân: {row['name']}")
-	return {"ok":True}
 @app.get("/api/history/trips")
-async def get_trp():
-	return {"trips":db_all("SELECT * FROM trips ORDER BY id DESC LIMIT 50")}
+async def get_trp(req:Request):
+	usr=req_usr(req)
+	return {"trips":db_all("SELECT * FROM trips WHERE device_id=? ORDER BY id DESC LIMIT 50",(usr["bound_device_id"],))}
 @app.get("/api/history/gallery")
-async def get_gal():
-	Rows=db_all("SELECT * FROM gallery ORDER BY created_at DESC LIMIT 80")
+async def get_gal(req:Request):
+	usr=req_usr(req)
+	Rows=db_all("SELECT * FROM gallery WHERE device_id=? ORDER BY created_at DESC LIMIT 80",(usr["bound_device_id"],))
 	Grp={}
 	for r in Rows:
 		Grp.setdefault(r["hour_group"],[]).append(r)
 	return {"groups":[{"hour":k,"items":v} for k,v in Grp.items()]}
 @app.get("/api/history/hardware")
-async def get_hw():
-	return {"logs":db_all("SELECT * FROM hw_logs ORDER BY created_at DESC LIMIT 60")}
+async def get_hw(req:Request):
+	usr=req_usr(req)
+	return {"logs":db_all("SELECT * FROM hw_logs WHERE device_id=? ORDER BY created_at DESC LIMIT 60",(usr["bound_device_id"],))}
 @app.get("/api/logs")
-async def list_log(source:str="all"):
-	return {"logs":get_logs(source,150),"recording":Run_flg["rec_log"]}
+async def list_log(req:Request,source:str="all"):
+	usr=req_usr(req)
+	return {"logs":get_logs(source,150,usr["id"]),"recording":Run_flg["rec_log"]}
 @app.post("/api/logs/recording")
 async def set_rec(req:Request):
+	req_usr(req)
 	raw=await req.json()
 	Run_flg["rec_log"]=bool(raw.get("recording",True))
 	return {"ok":True,"recording":Run_flg["rec_log"]}
 @app.delete("/api/logs")
-async def clr_log():
-	db_run("DELETE FROM sys_logs")
+async def clr_log(req:Request):
+	usr=req_usr(req)
+	db_run("DELETE FROM sys_logs WHERE user_id=?",(usr["id"],))
 	return {"ok":True}
 @app.get("/api/logs/export")
-async def exp_log():
-	Rows=get_logs("all",250)
+async def exp_log(req:Request,token:str=""):
+	usr=req_usr(req,token)
+	Rows=get_logs("all",250,usr["id"])
 	txt="\n".join(f"[{r['ts']}] [{r['src']}] [{r['lv']}] {r['msg']}" for r in Rows)
 	return PlainTextResponse(txt,headers={"Content-Disposition":"attachment; filename=blindnav_v5.log"})
 @app.get("/api/ota/status")
-async def ota_get():
-	return {"ota":dict(Ota_st),"history":db_all("SELECT * FROM ota_history ORDER BY created_at DESC LIMIT 20")}
+async def ota_get(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
+	return {"ota":dict(Ota_st),"history":db_all("SELECT * FROM ota_history WHERE device_id=? ORDER BY created_at DESC LIMIT 20",(did,))}
 @app.post("/api/ota/run")
 async def ota_run(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
 	if(Ota_st["busy"]): raise HTTPException(status_code=409,detail="Đang cập nhật OTA")
 	ver=Ota_st["latest"]
 	Ota_st["busy"]=True
@@ -435,25 +466,27 @@ async def ota_run(req:Request):
 	Ota_st["current"]=ver
 	Ota_st["status"]="Cập nhật hoàn tất!"
 	Ota_st["busy"]=False
-	db_run("UPDATE devices SET firmware_version=? WHERE device_id='BlindNav-Pi4-01'",(ver,))
-	db_run("UPDATE ota_history SET status='Dự phòng' WHERE device_id='BlindNav-Pi4-01'")
-	db_run("INSERT INTO ota_history(device_id,version,date_txt,notes,status,created_at) VALUES(?,?,?,?,?,?)",("BlindNav-Pi4-01",ver,time.strftime("%d/%m/%Y"),"Cập nhật OTA từ BlindNav Hub","Đang chạy",time.time()))
-	await fwd_cmd({"type":"ota","version":ver,"sha256":Ota_st["sha256"]})
+	db_run("UPDATE devices SET firmware_version=? WHERE device_id=?",(ver,did))
+	db_run("UPDATE ota_history SET status='Dự phòng' WHERE device_id=?",(did,))
+	db_run("INSERT INTO ota_history(device_id,version,date_txt,notes,status,created_at) VALUES(?,?,?,?,?,?)",(did,ver,time.strftime("%d/%m/%Y"),"Cập nhật OTA từ BlindNav Hub","Đang chạy",time.time()))
+	await fwd_cmd({"type":"ota","version":ver,"sha256":Ota_st["sha256"]},did)
 	add_log("OTA_UPD","INFO",f"Đã cập nhật firmware Pi 4 lên {ver}")
-	return {"ok":True,"ota":dict(Ota_st),"history":db_all("SELECT * FROM ota_history ORDER BY created_at DESC LIMIT 20")}
+	return {"ok":True,"ota":dict(Ota_st),"history":db_all("SELECT * FROM ota_history WHERE device_id=? ORDER BY created_at DESC LIMIT 20",(did,))}
 @app.post("/api/ota/rollback")
-async def ota_rb():
+async def ota_rb(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
 	ver="v2.3.1"
 	Ota_st["current"]=ver
 	Ota_st["pct"]=0
 	Ota_st["step"]=0
 	Ota_st["status"]=f"Đã Rollback về {ver}."
-	db_run("UPDATE devices SET firmware_version=? WHERE device_id='BlindNav-Pi4-01'",(ver,))
-	db_run("UPDATE ota_history SET status='Dự phòng' WHERE device_id='BlindNav-Pi4-01'")
-	db_run("UPDATE ota_history SET status='Đang chạy' WHERE version=? AND device_id='BlindNav-Pi4-01'",(ver,))
-	await fwd_cmd({"type":"ota","version":ver,"rollback":True})
+	db_run("UPDATE devices SET firmware_version=? WHERE device_id=?",(ver,did))
+	db_run("UPDATE ota_history SET status='Dự phòng' WHERE device_id=?",(did,))
+	db_run("UPDATE ota_history SET status='Đang chạy' WHERE version=? AND device_id=?",(ver,did))
+	await fwd_cmd({"type":"ota","version":ver,"rollback":True},did)
 	add_log("OTA_UPD","WARN",f"Rollback firmware Pi 4 về {ver}")
-	return {"ok":True,"ota":dict(Ota_st),"history":db_all("SELECT * FROM ota_history ORDER BY created_at DESC LIMIT 20")}
+	return {"ok":True,"ota":dict(Ota_st),"history":db_all("SELECT * FROM ota_history WHERE device_id=? ORDER BY created_at DESC LIMIT 20",(did,))}
 @app.post("/api/edge/telemetry")
 async def post_edg(req:Request):
 	did=_dev_id(req)
@@ -478,21 +511,25 @@ async def post_frm(req:Request):
 	set_efm(raw,did)
 	return {"ok":True,"bytes":len(raw)}
 @app.post("/api/edge/test")
-async def test_edg():
-	cfg=Cur_cfg if Cur_cfg else load_cfg()
-	if(get_efm() or cnt_piws()>0): return {"ok":True,"mode":"push","edge_audio_clients":cnt_piws()}
+async def test_edg(req:Request):
+	usr=req_usr(req)
+	did=usr["bound_device_id"]
+	cfg=Cur_cfg if Cur_cfg else load_cfg(did)
+	if(get_efm(did) or cnt_piws(did)>0): return {"ok":True,"mode":"push","edge_audio_clients":cnt_piws(did)}
 	ok=await pull_edg(cfg)
 	edg=cfg.get("edge",{})
 	return {"ok":ok,"mode":"pull","url":f"http://{edg.get('edge_host')}:{edg.get('edge_port')}/telemetry"}
 @app.get("/api/snapshot.jpg")
-async def snap_jpg():
+async def snap_jpg(req:Request,token:str=""):
+	req_usr(req,token)
 	cfg=Cur_cfg if Cur_cfg else load_cfg()
 	if(cfg.get("system",{}).get("mode")=="edge_live"):
 		jpg=get_efm() or await pull_frm(cfg) or Off_jpg
 		return Response(content=jpg,media_type="image/jpeg",headers={"Cache-Control":"no-store"})
 	return Response(content=cur_jpg(),media_type="image/jpeg",headers={"Cache-Control":"no-store"})
 @app.get("/api/video_feed")
-async def vid_mjp():
+async def vid_mjp(req:Request,token:str=""):
+	req_usr(req,token)
 	async def gen():
 		while(True):
 			cfg=Cur_cfg if Cur_cfg else load_cfg()
@@ -516,19 +553,37 @@ async def vid_mjp():
 				await asyncio.sleep(0.08)
 	return StreamingResponse(gen(),media_type="multipart/x-mixed-replace; boundary=frame",headers={"Cache-Control":"no-store, no-cache, must-revalidate"})
 @app.websocket("/ws/tel")
-async def ws_tel(ws:WebSocket):
+async def ws_tel(ws:WebSocket,token:str=Query("")):
+	tok=(token or "").strip()
+	if(not tok):
+		hdr=ws.headers.get("authorization","")
+		if(hdr.lower().startswith("bearer ")): tok=hdr[7:].strip()
+	usr,sid,_err=chk_tok(tok)
+	if(not usr):
+		await ws.close(code=4001,reason=Kick_msg)
+		return
 	await ws.accept()
-	Tel_ws.add(ws)
+	Tel_ws[ws]={"uid":usr["id"],"sid":sid,"dev_id":usr["bound_device_id"]}
 	try:
-		if(Cur_st): await ws.send_text(json.dumps({"type":"telemetry","data":dict(Cur_st),"unread_alerts":_alr_cnt(),"logs":get_logs("all",25)},ensure_ascii=False))
+		if(Cur_st): await ws.send_text(json.dumps({"type":"telemetry","data":dict(Cur_st),"unread_alerts":_alr_cnt(usr["bound_device_id"]),"logs":get_logs("all",25,usr["id"])},ensure_ascii=False))
 		while(True):
 			msg=await ws.receive_text()
 			if(msg=="ping"): await ws.send_text('{"type":"pong"}')
 	except (WebSocketDisconnect,Exception):
-		Tel_ws.discard(ws)
+		Tel_ws.pop(ws,None)
 @app.websocket("/ws/ptt")
-async def ws_ptt(ws:WebSocket):
+async def ws_ptt(ws:WebSocket,token:str=Query("")):
+	tok=(token or "").strip()
+	if(not tok):
+		hdr=ws.headers.get("authorization","")
+		if(hdr.lower().startswith("bearer ")): tok=hdr[7:].strip()
+	usr,sid,_err=chk_tok(tok)
+	if(not usr):
+		await ws.close(code=4001,reason=Kick_msg)
+		return
+	did=usr["bound_device_id"]
 	await ws.accept()
+	Ptt_ws[ws]={"uid":usr["id"],"sid":sid,"dev_id":did}
 	t_beg=0.0
 	tot_b=0
 	try:
@@ -546,11 +601,11 @@ async def ws_ptt(ws:WebSocket):
 					tot_b=0
 					beg_pcm()
 					set_ptt(True,10.0)
-					await fwd_cmd({"type":"ptt_start"})
+					await fwd_cmd({"type":"ptt_start"},did)
 				elif(tp=="ptt_stop"):
 					end_pcm()
 					set_ptt(False,0.0)
-					await fwd_cmd({"type":"ptt_stop"})
+					await fwd_cmd({"type":"ptt_stop"},did)
 					dur=max(0.1,time.time()-t_beg) if t_beg>0 else 0.0
 					if(tot_b>0): add_log("AUDIO_PTT","INFO",f"Đã gửi đoạn thoại PTT ({dur:.1f}s, {tot_b}B)")
 					t_beg=0.0
@@ -558,9 +613,9 @@ async def ws_ptt(ws:WebSocket):
 				elif(tp=="tts" and obj.get("text")):
 					txt=str(obj["text"]).strip()
 					set_ptt(False,0.0,txt)
-					await fwd_cmd({"type":"tts","text":txt})
-					cfg=Cur_cfg if Cur_cfg else load_cfg()
-					if(cnt_piws()==0 and cfg.get("system",{}).get("mode")=="edge_live"): await push_tts(cfg,txt)
+					await fwd_cmd({"type":"tts","text":txt},did)
+					cfg=Cur_cfg if Cur_cfg else load_cfg(did)
+					if(cnt_piws(did)==0 and cfg.get("system",{}).get("mode")=="edge_live"): await push_tts(cfg,txt)
 					add_log("AUDIO_PTT","INFO",f"TTS: {txt}")
 			elif("bytes" in pkt and pkt["bytes"] is not None):
 				raw=pkt["bytes"]
@@ -569,18 +624,19 @@ async def ws_ptt(ws:WebSocket):
 				arr=np.frombuffer(raw,dtype=np.int16)
 				lvl=float(min(100.0,np.sqrt(np.mean(arr.astype(np.float32)**2))/220.0)) if arr.size>0 else 0.0
 				set_ptt(True,lvl)
-				await fwd_pcm(raw)
+				await fwd_pcm(raw,did)
 				await ws.send_text(json.dumps({"type":"vu","level":round(lvl,1)}))
 	except (WebSocketDisconnect,Exception):
 		pass
 	finally:
+		Ptt_ws.pop(ws,None)
 		if(t_beg>0):
 			end_pcm()
 			set_ptt(False,0.0)
-			await fwd_cmd({"type":"ptt_stop"})
+			await fwd_cmd({"type":"ptt_stop"},did)
 @app.websocket("/ws/edge_audio")
-async def ws_edg(ws:WebSocket,device_id:str=Query("BlindNav-Pi4-01"),token:str=Query("")):
-	did=(ws.headers.get("x-device-id") or device_id or "BlindNav-Pi4-01").strip()
+async def ws_edg(ws:WebSocket,device_id:str=Query(Def_dev),token:str=Query("")):
+	did=(ws.headers.get("x-device-id") or device_id or Def_dev).strip()
 	tok=(ws.headers.get("x-device-token") or token or "").strip()
 	if(not chk_dtok(did,tok)):
 		await ws.close(code=1008)

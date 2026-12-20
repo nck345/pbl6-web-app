@@ -34,7 +34,7 @@ Khi thấy hai dòng sau là Pi 4 đã nối thành công lên Render:
 [AUDIO BRIDGE] ✅ Đã kết nối WebSocket âm thanh tới Backend: wss://pbl6-web-app.onrender.com:443/ws/edge_audio?device_id=BlindNav-Pi4-01
 ```
 
-Nếu đã bật `device_token` trong trang **Thiết bị & Người thân**, truyền thêm `--device-token`:
+Nếu đã bật `device_token` trong trang **Thiết bị Pi 4**, truyền thêm `--device-token`:
 
 ```bash
 uv run --active main.py --device-token <TOKEN>

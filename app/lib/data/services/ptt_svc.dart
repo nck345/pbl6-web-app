@@ -21,6 +21,7 @@ class PttSvc extends ChangeNotifier{
 	double durSec=0;
 	bool wsOk=false;
 	bool micOk=false;
+	void Function(String msg)? onKicked;
 	PttSvc(this.api);
 	bool get isReady=>state==PttState.ready||state==PttState.recording;
 	bool get isRecording=>state==PttState.recording;
@@ -39,6 +40,11 @@ class PttSvc extends ChangeNotifier{
 					if(msg is String){
 						try{
 							final obj=jsonDecode(msg);
+							if(obj is Map&&obj['type']=='session_kicked'){
+								final m='${obj['message']??'Tài khoản này vừa được đăng nhập trên một thiết bị khác.'}';
+								onKicked?.call(m);
+								return;
+							}
 							if(obj is Map&&obj['type']=='vu'){
 								vuLevel=((obj['level']??0) as num).toDouble().clamp(0,100);
 								notifyListeners();
@@ -49,6 +55,10 @@ class PttSvc extends ChangeNotifier{
 				onError:(_)=>_lock('Mất kết nối WebSocket âm thanh (/ws/ptt). Hãy kiểm tra lại server.'),
 				onDone:(){
 					wsOk=false;
+					if(ch.closeCode==4001){
+						onKicked?.call('Tài khoản này vừa được đăng nhập trên một thiết bị khác.');
+						return;
+					}
 					if(state!=PttState.locked) _lock('WebSocket âm thanh (/ws/ptt) đã ngắt kết nối.');
 				},
 			);

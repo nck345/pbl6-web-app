@@ -15,7 +15,8 @@ class UserMod{
 	final String role;
 	final bool twoFa;
 	final bool loginAlert;
-	const UserMod({required this.id,required this.email,required this.name,required this.phone,required this.role,required this.twoFa,required this.loginAlert});
+	final String boundDeviceId;
+	const UserMod({required this.id,required this.email,required this.name,required this.phone,required this.role,required this.twoFa,required this.loginAlert,this.boundDeviceId='BlindNav-Pi4-01'});
 	factory UserMod.fromJson(Map<String,dynamic> j)=>UserMod(
 		id:(j['id']??0) as int,
 		email:'${j['email']??''}',
@@ -24,6 +25,7 @@ class UserMod{
 		role:'${j['role']??'owner'}',
 		twoFa:j['two_fa']==true||j['two_fa']==1,
 		loginAlert:j['login_alert']==true||j['login_alert']==1,
+		boundDeviceId:'${j['bound_device_id']??'BlindNav-Pi4-01'}',
 	);
 }
 class ObsMod{
@@ -188,39 +190,22 @@ class AlrMod{
 class DevMod{
 	final String deviceId;
 	final String name;
-	final String pairingCode;
 	final String firmware;
 	final String netLabel;
 	final int rssi;
 	final bool online;
 	final bool hasToken;
 	final int lastSeenS;
-	const DevMod({required this.deviceId,required this.name,required this.pairingCode,required this.firmware,required this.netLabel,required this.rssi,required this.online,required this.hasToken,required this.lastSeenS});
+	const DevMod({required this.deviceId,required this.name,required this.firmware,required this.netLabel,required this.rssi,required this.online,required this.hasToken,required this.lastSeenS});
 	factory DevMod.fromJson(Map<String,dynamic> j)=>DevMod(
 		deviceId:'${j['device_id']??''}',
 		name:'${j['name']??''}',
-		pairingCode:'${j['pairing_code']??''}',
 		firmware:'${j['firmware_version']??'v2.3.1'}',
 		netLabel:'${j['network_label']??'Wi-Fi / 4G'}',
 		rssi:((j['rssi']??-58) as num).toInt(),
 		online:j['online']==true,
 		hasToken:j['has_token']==true,
-		lastSeenS:((j['last_seen_s']??0) as num).toInt(),
-	);
-}
-class RelMod{
-	final int id;
-	final String name;
-	final String email;
-	final String perm;
-	final String status;
-	const RelMod({required this.id,required this.name,required this.email,required this.perm,required this.status});
-	factory RelMod.fromJson(Map<String,dynamic> j)=>RelMod(
-		id:((j['id']??0) as num).toInt(),
-		name:'${j['name']??''}',
-		email:'${j['email']??''}',
-		perm:'${j['permission']??''}',
-		status:'${j['status']??''}',
+		lastSeenS:((j['last_seen_s']??-1) as num).toInt(),
 	);
 }
 class LogMod{

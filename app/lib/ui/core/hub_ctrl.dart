@@ -13,6 +13,7 @@ class HubCtrl extends ChangeNotifier{
 	bool ready=false;
 	bool isDark=true;
 	UserMod? user;
+	String authNotice='';
 	String tab='live';
 	TelMod tel=TelMod.empty();
 	int unreadAlerts=0;
@@ -25,8 +26,11 @@ class HubCtrl extends ChangeNotifier{
 	Timer? _reconnTmr;
 	Timer? _frmTmr;
 	bool _frmBusy=false;
+	bool _kicking=false;
 	Future<void> init() async{
 		await api.init();
+		api.onAuthExpired=(msg)=>_forceLogout(msg);
+		ptt.onKicked=(msg)=>_forceLogout(msg);
 		final sp=await SharedPreferences.getInstance();
 		isDark=sp.getBool('bnv_dark')??true;
 		if(api.token.isNotEmpty){
@@ -34,8 +38,10 @@ class HubCtrl extends ChangeNotifier{
 				final r=await api.getJson('/api/auth/me');
 				user=UserMod.fromJson(Map<String,dynamic>.from(r['user'] as Map));
 				_startLive();
-			}catch(_){
+			}catch(e){
 				await api.setTok('');
+				final txt='$e'.replaceFirst('Exception: ','');
+				if(txt.contains('thiết bị khác')) authNotice=txt;
 			}
 		}
 		ready=true;
@@ -52,18 +58,43 @@ class HubCtrl extends ChangeNotifier{
 		tab=t;
 		notifyListeners();
 	}
+	void clearNotice(){
+		if(authNotice.isEmpty) return;
+		authNotice='';
+		notifyListeners();
+	}
 	Future<void> setSession(String token,UserMod u) async{
+		authNotice='';
 		await api.setTok(token);
 		user=u;
 		_startLive();
 		notifyListeners();
 	}
 	Future<void> logout() async{
+		if(api.token.isNotEmpty){
+			try{
+				await api.postJson('/api/auth/logout');
+			}catch(_){}
+		}
 		await _stopLive();
 		await api.setTok('');
 		user=null;
 		tab='live';
 		notifyListeners();
+	}
+	Future<void> _forceLogout(String msg) async{
+		if(_kicking||user==null) return;
+		_kicking=true;
+		try{
+			await _stopLive();
+			await api.setTok('');
+			user=null;
+			tab='live';
+			authNotice=msg.isNotEmpty?msg:'Tài khoản này vừa được đăng nhập trên một thiết bị khác.';
+			notifyListeners();
+		}finally{
+			_kicking=false;
+		}
 	}
 	Future<void> updateServerUrl(String url) async{
 		await api.setUrl(url);
@@ -130,6 +161,7 @@ class HubCtrl extends ChangeNotifier{
 	void _connectTel(){
 		_reconnTmr?.cancel();
 		_telSub?.cancel();
+		if(api.token.isEmpty) return;
 		try{
 			final ch=api.openTel();
 			_telWs=ch;
@@ -138,6 +170,10 @@ class HubCtrl extends ChangeNotifier{
 					if(raw is! String) return;
 					try{
 						final obj=jsonDecode(raw);
+						if(obj is Map&&obj['type']=='session_kicked'){
+							_forceLogout('${obj['message']??'Tài khoản này vừa được đăng nhập trên một thiết bị khác.'}');
+							return;
+						}
 						if(obj is Map&&obj['type']=='telemetry'){
 							wsConnected=true;
 							if(obj['data'] is Map) tel=TelMod.fromJson(Map<String,dynamic>.from(obj['data'] as Map));
@@ -148,7 +184,13 @@ class HubCtrl extends ChangeNotifier{
 					}catch(_){}
 				},
 				onError:(_)=>_schedReconn(),
-				onDone:()=>_schedReconn(),
+				onDone:(){
+					if(ch.closeCode==4001){
+						_forceLogout('Tài khoản này vừa được đăng nhập trên một thiết bị khác.');
+						return;
+					}
+					_schedReconn();
+				},
 			);
 		}catch(_){
 			_schedReconn();
@@ -158,15 +200,15 @@ class HubCtrl extends ChangeNotifier{
 		wsConnected=false;
 		notifyListeners();
 		_reconnTmr?.cancel();
-		if(user==null) return;
+		if(user==null||api.token.isEmpty) return;
 		_reconnTmr=Timer(const Duration(seconds:2),(){
-			if(user!=null) _connectTel();
+			if(user!=null&&api.token.isNotEmpty) _connectTel();
 		});
 	}
 	void _startFrames(){
 		_frmTmr?.cancel();
 		_frmTmr=Timer.periodic(const Duration(milliseconds:160),(_) async{
-			if(user==null||tab!='live'||_frmBusy) return;
+			if(user==null||tab!='live'||_frmBusy||api.token.isEmpty) return;
 			_frmBusy=true;
 			try{
 				final jpg=await api.getSnap();

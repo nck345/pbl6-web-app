@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import '../../../data/models/app_models.dart';
 import '../../core/app_theme.dart';
 import '../../core/hub_ctrl.dart';
@@ -12,45 +10,25 @@ class DevicesPage extends StatefulWidget{
 	State<DevicesPage> createState()=>_DevicesPageState();
 }
 class _DevicesPageState extends State<DevicesPage>{
-	List<DevMod> _devs=[];
-	List<RelMod> _rels=[];
-	String _invCode='BNV-8492-XK';
-	String _invPerm='Xem GPS + Nhận SOS';
-	final _pairCtl=TextEditingController();
+	DevMod? _dev;
+	bool _loading=true;
 	String _tokOut='';
 	@override
 	void initState(){
 		super.initState();
 		_load();
 	}
-	@override
-	void dispose(){
-		_pairCtl.dispose();
-		super.dispose();
-	}
 	Future<void> _load() async{
+		setState(()=>_loading=true);
 		try{
 			final r=await widget.ctrl.api.getJson('/api/devices');
-			_devs=((r['devices'] as List?)??[]).whereType<Map>().map((e)=>DevMod.fromJson(Map<String,dynamic>.from(e))).toList();
-			_rels=((r['relatives'] as List?)??[]).whereType<Map>().map((e)=>RelMod.fromJson(Map<String,dynamic>.from(e))).toList();
-			if(r['invite'] is Map){
-				_invCode='${r['invite']['code']??_invCode}';
-				_invPerm='${r['invite']['permission']??_invPerm}';
+			if(r['device'] is Map){
+				_dev=DevMod.fromJson(Map<String,dynamic>.from(r['device'] as Map));
+			}else if(r['devices'] is List&&(r['devices'] as List).isNotEmpty){
+				_dev=DevMod.fromJson(Map<String,dynamic>.from((r['devices'] as List).first as Map));
 			}
-			if(mounted) setState((){});
-		}catch(_){}
-	}
-	Future<void> _pair() async{
-		final code=_pairCtl.text.trim();
-		if(code.isEmpty) return;
-		try{
-			final r=await widget.ctrl.api.postJson('/api/devices/pair',{'pairing_code':code});
-			_pairCtl.clear();
-			_tokOut='${r['device_token']??r['token']??''}';
-			await _load();
-			if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Đã ghép nối thiết bị $code')));
-		}catch(e){
-			if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Lỗi: $e')));
+		}catch(_){}finally{
+			if(mounted) setState(()=>_loading=false);
 		}
 	}
 	Future<void> _rotTok(DevMod d,{bool clear=false}) async{
@@ -58,103 +36,73 @@ class _DevicesPageState extends State<DevicesPage>{
 			final r=await widget.ctrl.api.postJson('/api/devices/${d.deviceId}/token',{'clear':clear});
 			setState(()=>_tokOut='${r['device_token']??''}');
 			await _load();
-		}catch(_){}
-	}
-	Future<void> _newInvite() async{
-		try{
-			final r=await widget.ctrl.api.postJson('/api/invites',{'permission':_invPerm});
-			setState(()=>_invCode='${r['code']}');
-		}catch(_){}
-	}
-	Future<void> _delRel(int id) async{
-		await widget.ctrl.api.delJson('/api/relatives/$id');
-		await _load();
+		}catch(e){
+			if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Lỗi: $e')));
+		}
 	}
 	@override
 	Widget build(BuildContext context){
 		final p=BnvPal.of(context);
-		final dev=_devs.isNotEmpty?_devs.first:const DevMod(deviceId:'BlindNav-Pi4-01',name:'BlindNav-Pi4-01',pairingCode:'PI4-7392-AB',firmware:'v2.3.1',netLabel:'Wi-Fi / 4G',rssi:-58,online:true,hasToken:false,lastSeenS:2);
-		final left=Column(children:[
-			GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-				CardHead(title:'Thiết bị đã ghép nối (Pi 4)',actions:[TagPill(dev.online?'ONLINE':'OFFLINE',tone:dev.online?'ok':'wrn')]),
+		final u=widget.ctrl.user;
+		final defId=u?.boundDeviceId??'BlindNav-Pi4-01';
+		final dev=_dev??DevMod(deviceId:defId,name:defId,firmware:widget.ctrl.ota.current,netLabel:'4G / Wi-Fi',rssi:-58,online:widget.ctrl.tel.connected,hasToken:false,lastSeenS:-1);
+		final lastTxt=dev.lastSeenS<0?'Chưa có tín hiệu':'${dev.lastSeenS} giây trước';
+		final left=GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+			CardHead(title:'Thiết bị Raspberry Pi 4 của tài khoản',actions:[
+				TagPill(dev.online?'ONLINE':'OFFLINE',tone:dev.online?'ok':'wrn'),
+				SoftBtn(label:'Làm mới',icon:Icons.refresh,onTap:_load),
+			]),
+			if(_loading&&_dev==null) const Padding(padding:EdgeInsets.all(18),child:Center(child:CircularProgressIndicator()))
+			else ...[
 				GridView.count(
 					shrinkWrap:true,
 					physics:const NeverScrollableScrollPhysics(),
-					crossAxisCount:2,crossAxisSpacing:8,mainAxisSpacing:8,childAspectRatio:2.7,
+					crossAxisCount:2,crossAxisSpacing:8,mainAxisSpacing:8,childAspectRatio:2.6,
 					children:[
 						_infoTile(p,'Tên / Mã phần cứng',dev.name),
 						_infoTile(p,'Trạng thái Cloud','${dev.online?'ONLINE':'Chờ kết nối'} · ${dev.netLabel}',col:dev.online?p.ok:p.wrn),
-						_infoTile(p,'Lần cuối gửi tín hiệu','${dev.lastSeenS} giây trước'),
-						_infoTile(p,'Cường độ sóng', '${dev.rssi} dBm · FW ${dev.firmware}'),
+						_infoTile(p,'Lần cuối gửi tín hiệu',lastTxt),
+						_infoTile(p,'Cường độ sóng','${dev.rssi} dBm · FW ${dev.firmware}'),
 					],
 				),
 				const SizedBox(height:12),
-				Row(children:[
-					Expanded(child:TextField(controller:_pairCtl,decoration:const InputDecoration(labelText:'Nhập mã ghép nối (VD: PI4-7392-AB)'))),
-					const SizedBox(width:8),
-					SoftBtn(label:'Xác nhận ghép nối',tone:'ok',compact:false,onTap:_pair),
-				]),
-				const SizedBox(height:10),
+				Container(
+					padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),
+					decoration:BoxDecoration(color:p.pri.withValues(alpha:0.09),borderRadius:BorderRadius.circular(10),border:Border.all(color:p.pri.withValues(alpha:0.3))),
+					child:Text('Mỗi tài khoản được kết nối mặc định với đúng 1 thiết bị Raspberry Pi 4 (${dev.deviceId}). Không cần nhập mã ghép nối.',style:TextStyle(fontSize:12,color:p.tx2)),
+				),
+				const SizedBox(height:12),
 				Wrap(spacing:8,runSpacing:6,children:[
 					SoftBtn(label:dev.hasToken?'Đổi Device Token':'Bật Device Token',icon:Icons.key,onTap:()=>_rotTok(dev)),
 					if(dev.hasToken) SoftBtn(label:'Tắt xác thực token',tone:'dng',onTap:()=>_rotTok(dev,clear:true)),
 				]),
 				if(_tokOut.isNotEmpty)...[
-					const SizedBox(height:8),
+					const SizedBox(height:10),
 					SelectableText('Token cho config.yaml trên Pi 4: $_tokOut',style:monoStyle(size:11,color:p.pri)),
 				],
-			])),
-			const SizedBox(height:16),
-			GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-				CardHead(title:'Danh sách người thân đang liên kết',actions:[TagPill('${_rels.length} người',tone:'inf')]),
-				for(final r in _rels)
-					Container(
-						padding:const EdgeInsets.symmetric(vertical:10),
-						decoration:BoxDecoration(border:Border(bottom:BorderSide(color:p.bd))),
-						child:Row(children:[
-							Expanded(flex:3,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-								Text(r.name,style:TextStyle(fontWeight:FontWeight.w700,fontSize:13,color:p.tx)),
-								Text(r.email,style:monoStyle(size:11,color:p.mt)),
-							])),
-							Expanded(flex:3,child:Text(r.perm,style:TextStyle(fontSize:12,color:p.tx2))),
-							TagPill(r.status,tone:'ok'),
-							const SizedBox(width:8),
-							SoftBtn(label:'Hủy',tone:'dng',onTap:()=>_delRel(r.id)),
-						]),
-					),
-			])),
-		]);
+			],
+		]));
 		final right=GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-			CardHead(title:'Mời người thân (Mã & QR)',actions:[SoftBtn(label:'Tạo mã mới',onTap:_newInvite)]),
-			Text('Gửi mã này cho người thân khi đăng ký tài khoản để theo dõi vị trí, nhận cảnh báo SOS và đàm thoại.',style:TextStyle(fontSize:12,color:p.mt)),
-			const SizedBox(height:14),
-			Center(child:Container(
-				padding:const EdgeInsets.all(10),
-				decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(14)),
-				child:QrImageView(data:_invCode,size:132,backgroundColor:Colors.white),
-			)),
+			const CardHead(title:'Bảo mật & Phiên đăng nhập',actions:[TagPill('1 THIẾT BỊ',tone:'inf')]),
+			_infoTile(p,'Tài khoản hiện tại',u?.email??'--'),
+			const SizedBox(height:8),
+			_infoTile(p,'Vai trò',u?.role=='owner'?'OWNER (Chủ thiết bị)':'NGƯỜI THÂN'),
+			const SizedBox(height:8),
+			_infoTile(p,'Trạng thái phiên','Đang hoạt động duy nhất trên thiết bị này',col:p.ok),
 			const SizedBox(height:12),
 			Container(
-				padding:const EdgeInsets.symmetric(vertical:10,horizontal:14),
-				decoration:BoxDecoration(color:p.srfIn,borderRadius:BorderRadius.circular(11),border:Border.all(color:p.pri)),
-				child:Text(_invCode,textAlign:TextAlign.center,style:monoStyle(size:19,weight:FontWeight.w800,color:p.pri)),
+				padding:const EdgeInsets.all(12),
+				decoration:BoxDecoration(color:p.srfIn,borderRadius:BorderRadius.circular(10),border:Border.all(color:p.bd)),
+				child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+					Text('Quy tắc truy cập:',style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:p.tx)),
+					const SizedBox(height:6),
+					Text('- 1 tài khoản chỉ kết nối với đúng 1 thiết bị Pi 4.',style:TextStyle(fontSize:12,color:p.tx2)),
+					const SizedBox(height:4),
+					Text('- Các tài khoản cùng kết nối với một Pi được tách biệt và không nhìn thấy nhau.',style:TextStyle(fontSize:12,color:p.tx2)),
+					const SizedBox(height:4),
+					Text('- Trong cùng một thời điểm, mỗi tài khoản chỉ dùng được trên 1 thiết bị. Đăng nhập ở nơi khác sẽ tự động đăng xuất phiên cũ.',style:TextStyle(fontSize:12,color:p.tx2)),
+				]),
 			),
-			const SizedBox(height:12),
-			DropdownButtonFormField<String>(
-				initialValue:_invPerm,
-				decoration:const InputDecoration(labelText:'Quyền mặc định khi tham gia'),
-				items:const [
-					DropdownMenuItem(value:'Xem GPS + Nhận SOS',child:Text('Xem GPS + Nhận SOS')),
-					DropdownMenuItem(value:'Toàn quyền (GPS + PTT + SOS)',child:Text('Toàn quyền (GPS + PTT + SOS)')),
-					DropdownMenuItem(value:'Quản trị (Đổi cài đặt)',child:Text('Quản trị (Đổi cài đặt)')),
-				],
-				onChanged:(v)=>setState(()=>_invPerm=v??_invPerm),
-			),
-			const SizedBox(height:10),
-			GradBtn(label:'Sao chép mã mời',icon:Icons.copy,onTap:(){
-				Clipboard.setData(ClipboardData(text:_invCode));
-				ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Đã sao chép $_invCode')));
-			}),
 		]));
 		return LayoutBuilder(builder:(ctx,con)=>SingleChildScrollView(
 			padding:const EdgeInsets.fromLTRB(18,16,18,32),
