@@ -167,6 +167,31 @@ class _LivePageState extends State<LivePage>{
 									for(final txt in const ['Dừng lại chờ một chút','Phía trước có bậc thang','Nép sang phải'])
 										ActionChip(label:Text(txt,style:TextStyle(fontSize:11,color:p.tx2)),backgroundColor:p.srf2,side:BorderSide(color:p.bd),onPressed:()=>_sendTts(txt)),
 								]),
+								const SizedBox(height:10),
+								Container(
+									padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
+									decoration:BoxDecoration(color:p.srfIn,borderRadius:BorderRadius.circular(10),border:Border.all(color:p.bd)),
+									child:Row(children:[
+										Icon(c.speakerVolume==0?Icons.volume_off:(c.speakerVolume<50?Icons.volume_down:Icons.volume_up),size:19,color:p.pri),
+										const SizedBox(width:6),
+										Text('Âm lượng loa',style:TextStyle(fontSize:11.5,fontWeight:FontWeight.w600,color:p.tx2)),
+										Expanded(child:Slider(
+											value:c.speakerVolume.toDouble(),
+											min:0,max:100,divisions:20,
+											activeColor:p.pri,
+											onChanged:(v)=>c.setSpeakerVolume(v.round(),sync:false),
+											onChangeEnd:(v) async{
+												try{
+													await c.setSpeakerVolume(v.round(),sync:true);
+													if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Đã chỉnh âm lượng loa Pi 4: ${v.round()}%'),duration:const Duration(seconds:1)));
+												}catch(e){
+													if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Lỗi chỉnh âm lượng: $e')));
+												}
+											},
+										)),
+										SizedBox(width:38,child:Text('${c.speakerVolume}%',textAlign:TextAlign.right,style:monoStyle(size:11.5,weight:FontWeight.w700,color:p.tx))),
+									]),
+								),
 							]);
 							return GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 								CardHead(title:'Đàm thoại & Loa thiết bị',actions:[TagPill(stLbl,tone:stTone)]),

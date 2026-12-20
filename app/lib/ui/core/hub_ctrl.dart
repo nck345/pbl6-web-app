@@ -20,6 +20,7 @@ class HubCtrl extends ChangeNotifier{
 	bool wsConnected=false;
 	Uint8List? liveFrame;
 	List<LogMod> recentLogs=[];
+	int speakerVolume=85;
 	OtaMod ota=const OtaMod(current:'v2.3.1',latest:'v2.4.0',size:'18.4 MB',sha256:'',status:'',pct:0,step:0);
 	WebSocketChannel? _telWs;
 	StreamSubscription? _telSub;
@@ -109,6 +110,14 @@ class HubCtrl extends ChangeNotifier{
 		if(t.isEmpty) return;
 		await api.postJson('/api/tts',{'text':t});
 	}
+	Future<void> setSpeakerVolume(int vol,{bool sync=true}) async{
+		final v=vol.clamp(0,100);
+		speakerVolume=v;
+		notifyListeners();
+		if(sync){
+			await api.putJson('/api/config',{'audio':{'speaker_volume':v}});
+		}
+	}
 	Future<void> triggerScenario(String scn) async{
 		await api.postJson('/api/scenario',{'scenario':scn});
 		final st=await api.getJson('/api/state');
@@ -141,6 +150,13 @@ class HubCtrl extends ChangeNotifier{
 		api.getJson('/api/ota/status').then((r){
 			if(r['ota'] is Map){
 				ota=OtaMod.fromJson(Map<String,dynamic>.from(r['ota'] as Map));
+				notifyListeners();
+			}
+		}).catchError((_){});
+		api.getJson('/api/config').then((r){
+			final aud=r['audio'];
+			if(aud is Map&&aud['speaker_volume']!=null){
+				speakerVolume=((aud['speaker_volume']) as num).toInt().clamp(0,100);
 				notifyListeners();
 			}
 		}).catchError((_){});

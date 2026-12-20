@@ -24,7 +24,7 @@ class _SettingsPageState extends State<SettingsPage>{
 	final _gfRad=TextEditingController();
 	final _alrCd=TextEditingController();
 	final _usEmg=TextEditingController();
-	final _vol=TextEditingController();
+	int _volPct=85;
 	bool _twoFa=true;
 	bool _loginAlr=true;
 	bool _autoReconn=true;
@@ -60,7 +60,7 @@ class _SettingsPageState extends State<SettingsPage>{
 	}
 	@override
 	void dispose(){
-		for(final c in [_name,_phone,_email,_pwd,_devName,_srvUrl,_edgeHost,_edgePort,_sos1,_sos2,_gfLbl,_gfRad,_alrCd,_usEmg,_vol]) c.dispose();
+		for(final c in [_name,_phone,_email,_pwd,_devName,_srvUrl,_edgeHost,_edgePort,_sos1,_sos2,_gfLbl,_gfRad,_alrCd,_usEmg]) c.dispose();
 		super.dispose();
 	}
 	Future<void> _load() async{
@@ -97,7 +97,7 @@ class _SettingsPageState extends State<SettingsPage>{
 			_imgSz='${mdl['imgsz']??320}';
 			_usEmg.text='${us['emergency_distance_m']??1.0}';
 			_lang='${aud['language']??'vi'}';
-			_vol.text='${aud['speaker_volume']??85}';
+			_volPct=((aud['speaker_volume']??85) as num).toInt().clamp(0,100);
 			_pttPre=aud['ptt_preempt']!=false;
 			if(mounted) setState((){});
 		}catch(_){}
@@ -110,12 +110,13 @@ class _SettingsPageState extends State<SettingsPage>{
 				'edge':{'edge_host':_edgeHost.text.trim(),'edge_port':int.tryParse(_edgePort.text.trim())??8080},
 				'model':{'name':_mdl,'imgsz':int.tryParse(_imgSz)??320},
 				'ultrasonic':{'emergency_distance_m':double.tryParse(_usEmg.text.trim())??1.0},
-				'audio':{'language':_lang,'speaker_volume':int.tryParse(_vol.text.trim())??85,'ptt_preempt':_pttPre},
+				'audio':{'language':_lang,'speaker_volume':_volPct,'ptt_preempt':_pttPre},
 				'gps':{'geofence_label':_gfLbl.text.trim(),'geofence_radius_m':double.tryParse(_gfRad.text.trim())??250.0,'geofence_enabled':_gfOn,'sos_send_gps':_sosGps},
 				'sos':{'phone_1':_sos1.text.trim(),'phone_2':_sos2.text.trim()},
 				'privacy':{'retention_days':int.tryParse(_retDays)??30,'alert_cooldown_s':int.tryParse(_alrCd.text.trim())??10,'push_web':_pushWeb,'notify_email_zalo':_mailZalo,'auto_cleanup':_autoClr,'hide_indoor_loc':_hideIn},
 			};
 			final r=await widget.ctrl.api.putJson('/api/config',body);
+			await widget.ctrl.setSpeakerVolume(_volPct,sync:false);
 			if(widget.ctrl.user!=null&&widget.ctrl.user!.id>0){
 				final ur=await widget.ctrl.api.putJson('/api/auth/profile',{'name':_name.text.trim(),'phone':_phone.text.trim(),'two_fa':_twoFa,'login_alert':_loginAlr,'new_password':_pwd.text.trim()});
 				if(ur['user'] is Map) widget.ctrl.setUser(UserMod.fromJson(Map<String,dynamic>.from(ur['user'] as Map)));
@@ -272,7 +273,17 @@ class _SettingsPageState extends State<SettingsPage>{
 					],
 					onChanged:(v)=>setState(()=>_lang=v??_lang),
 				)),
-				SizedBox(width:170,child:TextField(controller:_vol,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Âm lượng loa (%)'))),
+				SizedBox(width:280,child:Container(
+					padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),
+					decoration:BoxDecoration(color:p.srfIn,borderRadius:BorderRadius.circular(10),border:Border.all(color:p.bd)),
+					child:Row(children:[
+						Icon(_volPct==0?Icons.volume_off:Icons.volume_up,size:18,color:p.pri),
+						const SizedBox(width:6),
+						Text('Âm lượng',style:TextStyle(fontSize:11.5,color:p.mt,fontWeight:FontWeight.w600)),
+						Expanded(child:Slider(value:_volPct.toDouble(),min:0,max:100,divisions:20,activeColor:p.pri,onChanged:(v)=>setState(()=>_volPct=v.round()))),
+						SizedBox(width:38,child:Text('$_volPct%',textAlign:TextAlign.right,style:monoStyle(size:11.5,weight:FontWeight.w700,color:p.tx))),
+					]),
+				)),
 			]),
 			const SizedBox(height:8),
 			_sw('Cho phép người thân ngắt TTS',_pttPre,(v)=>setState(()=>_pttPre=v)),
